@@ -1,0 +1,14 @@
+/* Firefox rounds the popup panel's corners. The window fills the panel edge to edge
+   (no outer border, no offset shadow, opaque platinum background) so nothing shows through. */
+body.popup { width: 320px; margin: 0; padding: 0; background: var(--platinum); }
+.popup .win { border: 0; box-shadow: none; }
+.gap { margin-top: 10px; }
+.popup p { margin: 6px 0 0; }
+.popup a { color: var(--blueberry); }
+/* Keep the title bar clear of the panel's rounded corners. */
+.popup .titlebar { margin: 8px 10px 0; }
+.popup .win-body { padding: 12px 14px 14px; }
+.links { display: flex; justify-content: space-between; }
+.hint { color: var(--ink); }
+.region { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; margin-top: 8px; }
+.region .input { height: 20px; }

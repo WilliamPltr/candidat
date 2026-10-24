@@ -1,0 +1,249 @@
+import {
+  TABS, PROVIDERS, STORAGE_KEYS, emptyItem, emptyProfile, normalizeProfile, normalizeSettings,
+} from "../shared/profile-schema.js";
+
+const $ = (id) => document.getElementById(id);
+
+let profile = emptyProfile();
+let activeTab = TABS[0].id;
+let dirty = false;
+let settings = normalizeSettings(null);
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) node.setAttribute(k, v === true ? "" : v);
+  }
+  node.append(...children);
+  return node;
+}
+
+function say(id, text) {
+  $(id).textContent = text;
+}
+
+// --- Value conversion between form controls and profile values ---
+
+const YESNO = [["", "—"], ["true", "Oui"], ["false", "Non"]];
+
+function toControlValue(type, value) {
+  if (value === null || value === undefined) return "";
+  if (type === "tags") return value.join(", ");
+  return String(value);
+}
+
+function fromControlValue(type, raw) {
+  const text = raw.trim();
+  if (type === "tags") return text ? text.split(",").map((s) => s.trim()).filter(Boolean) : [];
+  if (text === "") return null;
+  if (type === "number") {
+    const n = Number(text);
+    return Number.isFinite(n) ? n : null;
+  }
+  if (type === "yesno") return text === "true" ? true : text === "false" ? false : text;
+  return text;
+}
+
+function makeControl(field, id, value, onChange) {
+  let control;
+  if (field.type === "yesno") {
+    control = el("select", { class: "input", id });
+    const options = [...YESNO];
+    // Keep free-text answers (for example an imported placeholder) selectable instead of losing them.
+    if (typeof value === "string" && value !== "") options.push([value, value]);
+    for (const [v, label] of options) control.append(el("option", { value: v }, label));
+    control.value = toControlValue("yesno", value);
+  } else if (field.type === "textarea") {
+    control = el("textarea", { class: "input", id, rows: 3 });
+    control.value = toControlValue(field.type, value);
+  } else {
+    control = el("input", {
+      class: "input", id,
+      type: field.type === "number" ? "number" : "text",
+      placeholder: field.placeholder, spellcheck: "false",
+    });
+    control.value = toControlValue(field.type, value);
+  }
+  control.addEventListener("input", () => onChange(fromControlValue(field.type, control.value)));
+  control.addEventListener("change", () => onChange(fromControlValue(field.type, control.value)));
+  return control;
+}
+
+function markDirty() {
+  dirty = true;
+  say("profile-status", "Modifications non enregistrées.");
+}
+
+let uid = 0;
+function fieldRow(field, value, onChange) {
+  const id = `f${uid++}`;
+  return el("div", { class: "field" }, el("label", { for: id }, field.label), makeControl(field, id, value, (v) => { onChange(v); markDirty(); }));
+}
+
+// --- Rendering ---
+
+function renderGroup(block) {
+  const data = profile[block.path];
+  return el("fieldset", { class: "group" },
+    el("legend", {}, block.title),
+    ...block.fields.map((fl) => fieldRow(fl, data[fl.key], (v) => { data[fl.key] = v; })));
+}
+
+function renderList(block) {
+  const items = profile[block.path];
+  const wrap = el("div", {});
+  items.forEach((item, i) => {
+    const title = item[block.titleKey];
+    wrap.append(el("fieldset", { class: "group" },
+      el("legend", {}, `${block.itemLabel} ${i + 1}${title ? ` : ${title}` : ""}`),
+      ...block.fields.map((fl) => fieldRow(fl, item[fl.key], (v) => { item[fl.key] = v; })),
+      el("div", { class: "group-actions" },
+        el("button", { type: "button", class: "btn", onclick: () => { items.splice(i, 1); markDirty(); render(); } }, "Retirer"))));
+  });
+  wrap.append(el("div", { class: "actions" },
+    el("button", { type: "button", class: "btn", onclick: () => { items.push(emptyItem(block)); markDirty(); render(); } }, block.addLabel)));
+  return wrap;
+}
+
+function renderTags(block) {
+  const field = { type: "tags", label: block.label, placeholder: block.placeholder };
+  return el("fieldset", { class: "group" }, el("legend", {}, block.title),
+    fieldRow(field, profile[block.path], (v) => { profile[block.path] = v; }));
+}
+
+function renderTabs() {
+  const tabs = $("tabs");
+  tabs.replaceChildren(...TABS.map((tab) => el("button", {
+    type: "button", class: "tab", role: "tab", id: `tab-${tab.id}`,
+    "aria-selected": String(tab.id === activeTab), "aria-controls": "panel",
+    onclick: () => { activeTab = tab.id; render(); },
+  }, tab.label)));
+}
+
+function render() {
+  renderTabs();
+  const tab = TABS.find((t) => t.id === activeTab);
+  const panel = $("panel");
+  panel.setAttribute("aria-labelledby", `tab-${tab.id}`);
+  panel.replaceChildren(...tab.blocks.map((b) => (b.kind === "group" ? renderGroup(b) : b.kind === "list" ? renderList(b) : renderTags(b))));
+}
+
+// --- Storage ---
+
+async function loadAll() {
+  const stored = await browser.storage.local.get(Object.values(STORAGE_KEYS));
+  try {
+    profile = stored[STORAGE_KEYS.profile] ? normalizeProfile(stored[STORAGE_KEYS.profile]) : emptyProfile();
+  } catch {
+    profile = emptyProfile();
+    say("profile-status", "Profil enregistré illisible. Importe une sauvegarde JSON.");
+  }
+  settings = normalizeSettings(stored[STORAGE_KEYS.settings]);
+  $("api-provider").replaceChildren(...Object.entries(PROVIDERS).map(([id, p]) => el("option", { value: id }, p.label)));
+  $("api-provider").value = settings.provider;
+  showProvider();
+  showDocNames(stored[STORAGE_KEYS.documents] ?? {});
+  render();
+}
+
+async function saveProfile() {
+  await browser.storage.local.set({ [STORAGE_KEYS.profile]: profile });
+  dirty = false;
+  say("profile-status", "Profil enregistré.");
+}
+
+function exportProfile() {
+  const blob = new Blob([JSON.stringify(profile, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = el("a", { href: url, download: "profile.json" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  say("profile-status", "Profil exporté. Garde ce fichier hors du dépôt git.");
+}
+
+async function importProfile(file) {
+  try {
+    profile = normalizeProfile(JSON.parse(await file.text()));
+  } catch (err) {
+    const known = err instanceof SyntaxError ? "Fichier illisible. Choisis un JSON exporté depuis Candidat." : err.message;
+    say("profile-status", `${known} Le profil actuel est inchangé.`);
+    return;
+  }
+  render();
+  markDirty();
+  say("profile-status", "Profil importé. Clique sur Enregistrer pour le garder.");
+}
+
+// Keep the key and model fields in settings so switching provider does not lose what was typed.
+function captureProvider() {
+  const id = settings.provider;
+  settings.keys[id] = $("api-key").value.trim();
+  settings.models[id] = $("api-model").value.trim() || PROVIDERS[id].defaultModel;
+}
+
+function showProvider() {
+  const id = settings.provider;
+  $("api-key-label").textContent = `Clé API ${PROVIDERS[id].label}`;
+  $("api-key").value = settings.keys[id];
+  $("api-model").value = settings.models[id];
+  $("api-model").placeholder = PROVIDERS[id].defaultModel;
+}
+
+async function saveSettings() {
+  captureProvider();
+  await browser.storage.local.set({ [STORAGE_KEYS.settings]: settings });
+  $("api-model").value = settings.models[settings.provider];
+  say("api-status", "Réglages enregistrés.");
+}
+
+// --- Documents (stored as base64, never in the repo) ---
+
+function readAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+function showDocNames(docs) {
+  $("cv-name").textContent = docs.cv ? `Enregistré : ${docs.cv.name}` : "Aucun fichier.";
+  $("letter-name").textContent = docs.coverLetter ? `Enregistré : ${docs.coverLetter.name}` : "Aucun fichier.";
+}
+
+async function importDocument(slot, file) {
+  if (!file) return;
+  if (file.type !== "application/pdf") {
+    say("docs-status", "Fichier refusé. Choisis un PDF.");
+    return;
+  }
+  const stored = await browser.storage.local.get(STORAGE_KEYS.documents);
+  const docs = { ...(stored[STORAGE_KEYS.documents] ?? {}), [slot]: { name: file.name, type: file.type, data: await readAsBase64(file) } };
+  await browser.storage.local.set({ [STORAGE_KEYS.documents]: docs });
+  showDocNames(docs);
+  say("docs-status", "Document enregistré.");
+}
+
+// --- Wiring ---
+
+$("save-btn").addEventListener("click", saveProfile);
+$("export-btn").addEventListener("click", exportProfile);
+$("import-btn").addEventListener("click", () => $("import-file").click());
+$("import-file").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importProfile(f); });
+$("api-provider").addEventListener("change", (e) => {
+  captureProvider();
+  settings.provider = e.target.value;
+  showProvider();
+  say("api-status", "Fournisseur modifié. Clique sur Enregistrer.");
+});
+$("api-save").addEventListener("click", saveSettings);
+$("cv-file").addEventListener("change", (e) => importDocument("cv", e.target.files[0]));
+$("letter-file").addEventListener("change", (e) => importDocument("coverLetter", e.target.files[0]));
+window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
+
+loadAll();

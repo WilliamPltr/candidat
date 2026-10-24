@@ -1,0 +1,13 @@
+node_modules/
+dist/
+web-ext-artifacts/
+.DS_Store
+
+# Données personnelles
+profile.json
+*.pdf
+fixtures/*.html
+fixtures/*.md
+fixtures/*_files/
+!fixtures/README.md
+.env

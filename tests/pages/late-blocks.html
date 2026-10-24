@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<body>
+<form>
+  <label for="n">Please select the number of languages you speak</label>
+  <select id="n" required><option value="">Select</option><option>1</option><option>2</option><option>3</option></select>
+  <div id="blocks" style="display:none">
+    <label for="l1">Language Instance 1</label><select id="l1" required><option value="">Select</option><option>English</option><option>French</option></select>
+    <label for="p1">Proficiency Instance 1</label><select id="p1" required><option value="">Select</option><option>Fluent</option><option>Native</option></select>
+    <label for="l2">Language Instance 2</label><select id="l2" required><option value="">Select</option><option>English</option><option>French</option></select>
+    <label for="p2">Proficiency Instance 2</label><select id="p2" required><option value="">Select</option><option>Fluent</option><option>Native</option></select>
+  </div>
+  <label for="src">What prompted you to apply?</label>
+  <select id="src" required><option value="">Select</option><option>MS Career Site</option><option>Campus Event/Job Fair/Career Site</option></select>
+  <label for="src2">Secondary Source Instance 1 *</label>
+  <select id="src2" required><option value="">Select</option></select>
+</form>
+<script>
+  // Blocks fade in 500 ms after the answer, like jQuery fadeIn on the portal.
+  document.getElementById("n").addEventListener("change", () => setTimeout(() => { document.getElementById("blocks").style.display = ""; }, 500));
+  // The secondary source list is loaded 160 ms after the primary one changes.
+  // Like the portal: the <select> element itself is replaced at once, its options arrive 600 ms later.
+  document.getElementById("src").addEventListener("change", () => {
+    const old = document.getElementById("src2");
+    const fresh = old.cloneNode(true);
+    old.replaceWith(fresh);
+    setTimeout(() => {
+      fresh.add(new Option("Morgan Stanley Virtual Event Series", "626024"));
+      fresh.add(new Option("MS Career Site", "2620"));
+    }, 600);
+  });
+</script>
+</body>
+</html>

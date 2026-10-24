@@ -1,0 +1,86 @@
+import { MSG } from "../shared/messages.js";
+
+const $ = (id) => document.getElementById(id);
+const ATS_LABELS = { generic: "Générique" };
+const REGION_LABELS = { EU: "UE", UK: "Royaume-Uni", Switzerland: "Suisse", US: "États-Unis" };
+const ERRORS = {
+  "no-profile": "Profil vide. Remplis-le dans les options.",
+  "page-unavailable": "Impossible de lire cette page. Ouvre un formulaire de candidature.",
+};
+
+function showReport(report) {
+  $("ats").textContent = ATS_LABELS[report.ats] ?? report.ats;
+  $("n-filled").textContent = report.filled;
+  $("n-ai").textContent = report.ai;
+  $("n-review").textContent = report.review;
+  $("n-unknown").textContent = report.unknown;
+  const bar = $("progress");
+  bar.replaceChildren();
+  for (const [status, cls] of [["filled", "c-lime"], ["ai", "c-grape"], ["review", "c-tan"], ["unknown", "c-straw"]]) {
+    if (!report[status]) continue;
+    const seg = document.createElement("span");
+    seg.className = cls;
+    seg.style.width = `${(report[status] / report.total) * 100}%`;
+    bar.append(seg);
+  }
+  bar.setAttribute("aria-label", `${report.total} champs : ${report.filled} remplis, ${report.ai} par IA, ${report.review} à vérifier, ${report.unknown} non reconnus`);
+  const kept = report.skipped ? ` ${report.skipped} déjà rempli${report.skipped > 1 ? "s" : ""}, laissé${report.skipped > 1 ? "s" : ""} tel${report.skipped > 1 ? "s" : ""} quel${report.skipped > 1 ? "s" : ""}.` : "";
+  // Many unrecognised or doubtful fields: suggest saving the page so its structure can be analysed.
+  $("hint").hidden = !(report.total >= 4 && (report.unknown + report.review) / report.total > 0.4);
+  $("n-unknown").parentElement.title = "Champs obligatoires que l'extension n'a pas su remplir";
+  const zone = report.jobRegion
+    ? ` Zone du poste : ${REGION_LABELS[report.jobRegion]}${report.jobRegionManual ? "" : " (détectée)"}.`
+    : " Zone du poste inconnue : choisis-la pour les questions de visa.";
+  const ignored = report.ignored ? ` ${report.ignored} facultatif${report.ignored > 1 ? "s" : ""} ignoré${report.ignored > 1 ? "s" : ""}.` : "";
+  const blocking = report.unknown ? ` ${report.unknown} obligatoire${report.unknown > 1 ? "s" : ""} à compléter.` : "";
+  $("step").textContent = report.total ? `${report.total} champs analysés.${blocking}${kept}${ignored}${zone}` : `Aucun champ à remplir sur cette page.${kept}${ignored}`;
+}
+
+async function send(type, extra = {}) {
+  const response = await browser.runtime.sendMessage({ type, ...extra });
+  if (!response?.ok) {
+    $("step").textContent = ERRORS[response?.error] ?? "Une erreur est survenue. Réessaie.";
+    return null;
+  }
+  return response;
+}
+
+$("fill-btn").addEventListener("click", async () => {
+  $("fill-btn").disabled = true;
+  $("progress").classList.add("busy");
+  $("step").textContent = "Remplissage en cours...";
+  const response = await send(MSG.FILL_PAGE);
+  $("progress").classList.remove("busy");
+  $("fill-btn").disabled = false;
+  if (response) showReport(response.report);
+});
+
+$("clear-btn").addEventListener("click", async () => {
+  if (await send(MSG.CLEAR_MARKS)) {
+    showReport({ ats: "generic", total: 0, filled: 0, ai: 0, review: 0, unknown: 0, skipped: 0, ignored: 0 });
+    $("step").textContent = "Repères effacés.";
+  }
+});
+
+$("save-link").addEventListener("click", async (e) => {
+  e.preventDefault();
+  $("step").textContent = "Enregistrement de la page...";
+  const response = await send(MSG.SAVE_FIXTURE);
+  if (response) $("step").textContent = `Page enregistrée dans fixtures/ (${response.filename}, ${response.kilobytes} Ko).`;
+});
+
+// Zone of the job, remembered per site. "Automatique" lets the page tell (or a previous step).
+send(MSG.GET_JOB_REGION).then((r) => {
+  if (r?.manual) $("job-region").value = r.region;
+});
+$("job-region").addEventListener("change", async (e) => {
+  if (await send(MSG.SET_JOB_REGION, { region: e.target.value })) {
+    $("step").textContent = e.target.value ? "Zone enregistrée pour ce site. Clique sur Remplir." : "Zone automatique pour ce site.";
+  }
+});
+
+$("options-link").addEventListener("click", (e) => {
+  e.preventDefault();
+  browser.runtime.openOptionsPage();
+  window.close();
+});

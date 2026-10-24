@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<!-- Synthetic page reproducing structures met on real portals (no real data):
+     question text above options without <label> (Lever), "Instance N" repeated blocks and split
+     month/year dates in a fieldset with a preselected year (tal.net), the job location in the page
+     heading next to a menu listing other applications. -->
+<body>
+<nav><ul class="dropdown-menu"><li><a>Analyst Programme - (London)</a></li><li><a>Summer Internship - (London)</a></li></ul></nav>
+<h1 class="opportunity-application-title">Application For Data Internship - (Chicago)</h1>
+<form>
+  <h2>Additional Information</h2>
+  <div class="form-group mandatory"><label for="prev">Have you previously been employed by Globex Corporation?</label>
+    <select id="prev"><option value="">Select</option><option>Yes</option><option>No</option></select></div>
+  <div class="form-group mandatory"><label for="rel">Do you have a familial relationship with any employee of the firm?</label>
+    <select id="rel"><option value="">Select</option><option>Yes</option><option>No</option></select></div>
+  <div class="form-group mandatory"><label for="gov">Are you currently, or have you been in the past three years, a Government Official?</label>
+    <select id="gov"><option value="">Select</option><option>Yes</option><option>No</option></select></div>
+  <div class="form-group mandatory"><label for="govf">In a capacity as a Government Official, do you have influence over the firm?</label>
+    <select id="govf"><option value="">Select</option><option>Yes</option><option>No</option><option>N/A</option></select></div>
+  <div class="form-group mandatory"><label for="nl">Please select the number of languages you speak</label>
+    <select id="nl"><option value="">Select</option><option>1</option><option>2</option><option>3</option></select></div>
+  <div class="form-group mandatory"><label for="l1">Language Instance 1</label>
+    <select id="l1"><option value="">Select</option><option>English</option><option>French</option><option>Spanish</option></select></div>
+  <div class="form-group mandatory"><label for="p1">Proficiency Instance 1</label>
+    <select id="p1"><option value="">Select</option><option>Beginner</option><option>Intermediate</option><option>Fluent</option><option>Native</option></select></div>
+  <div class="form-group mandatory"><label for="l2">Language Instance 2</label>
+    <select id="l2"><option value="">Select</option><option>English</option><option>French</option><option>Spanish</option></select></div>
+  <div class="form-group mandatory"><label for="p2">Proficiency Instance 2</label>
+    <select id="p2"><option value="">Select</option><option>Beginner</option><option>Intermediate</option><option>Fluent</option><option>Native</option></select></div>
+
+  <h2>Current / Most Recent Education</h2>
+  <div class="form-group mandatory"><label>Start Date <span class="required">*</span></label>
+    <fieldset><legend class="visually-hidden">Start Date</legend>
+      <label for="sm" class="visually-hidden">Month</label>
+      <select id="sm" name="f_1--MONTH"><option value="">mm</option><option value="1">January</option><option value="9">September</option></select>
+      <label for="sy" class="visually-hidden">Year</label>
+      <select id="sy" name="f_1--YEAR"><option value="">yyyy</option><option>2022</option><option>2023</option><option selected>2026</option></select>
+    </fieldset></div>
+  <div class="form-group mandatory"><label for="dt">Degree Type Instance 1</label>
+    <select id="dt"><option value="">Select</option><option>BA</option><option>BSc / BS</option><option>MSc</option></select></div>
+
+  <h2>Questions</h2>
+  <ul><li class="application-question"><div class="application-label"><div class="text">Will you now or in the future require sponsorship for employment visa status?<span class="required">✱</span></div></div>
+    <div class="application-field"><ul>
+      <li><label><input type="radio" name="spons" value="Yes" required><span>Yes</span></label></li>
+      <li><label><input type="radio" name="spons" value="No" required><span>No</span></label></li>
+    </ul></div></li></ul>
+</form>
+</body>
+</html>

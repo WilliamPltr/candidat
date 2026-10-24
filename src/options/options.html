@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Candidat - Options</title>
+  <link rel="stylesheet" href="../shared/retro.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body class="retro desktop">
+  <main class="stage">
+    <section class="win" aria-labelledby="profile-title">
+      <div class="titlebar" aria-hidden="true"><span class="box"></span><span class="spacer"></span><span class="title" id="profile-title">Profil</span><span class="box"></span></div>
+      <div class="win-body">
+        <div class="tabs" role="tablist" id="tabs"></div>
+        <div class="panel" role="tabpanel" id="panel"></div>
+        <div class="sep"></div>
+        <div class="actions">
+          <span class="small" id="profile-status" role="status" aria-live="polite"></span>
+          <input type="file" id="import-file" accept="application/json,.json" hidden>
+          <button type="button" class="btn" id="import-btn">Importer JSON</button>
+          <button type="button" class="btn" id="export-btn">Exporter</button>
+          <button type="button" class="btn default" id="save-btn">Enregistrer</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section class="win" aria-labelledby="api-title">
+        <div class="titlebar" aria-hidden="true"><span class="box"></span><span class="spacer"></span><span class="title" id="api-title">Clé API et modèle</span><span class="box"></span></div>
+        <div class="win-body">
+          <div class="field stack"><label for="api-provider">Fournisseur</label><select class="input" id="api-provider"></select></div>
+          <div class="field stack"><label for="api-key" id="api-key-label">Clé API</label><input class="input" id="api-key" type="password" autocomplete="off" spellcheck="false"></div>
+          <div class="field stack"><label for="api-model">Modèle</label><input class="input" id="api-model" type="text" spellcheck="false"></div>
+          <p class="small">La clé reste dans le stockage local de Firefox. Elle n'est utilisée que par le script d'arrière-plan.</p>
+          <div class="actions">
+            <span class="small" id="api-status" role="status" aria-live="polite"></span>
+            <button type="button" class="btn default" id="api-save">Enregistrer</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="win" aria-labelledby="docs-title">
+        <div class="titlebar" aria-hidden="true"><span class="box"></span><span class="spacer"></span><span class="title" id="docs-title">Documents</span><span class="box"></span></div>
+        <div class="win-body">
+          <div class="field stack"><label for="cv-file">CV (PDF)</label><input class="input" id="cv-file" type="file" accept="application/pdf"><span class="small" id="cv-name"></span></div>
+          <div class="field stack"><label for="letter-file">Lettre de motivation (PDF)</label><input class="input" id="letter-file" type="file" accept="application/pdf"><span class="small" id="letter-name"></span></div>
+          <div class="actions"><span class="small" id="docs-status" role="status" aria-live="polite"></span></div>
+        </div>
+      </section>
+    </aside>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+{
+  "_comment": "Exemple fictif de profil. Copie-le en profile.json (ignoré par git), remplace les valeurs, puis importe-le via Options > Profil > Importer JSON et clique Enregistrer. Dates : AAAA-MM (AAAA-MM-JJ pour la naissance). Oui/non : true, false, ou null pour ne jamais répondre. Les valeurs '<A COMPLETER...>' sont traitées comme absentes.",
+
+  "identity": {
+    "title": null,
+    "firstName": "Alex",
+    "middleName": null,
+    "lastName": "Martin",
+    "fullName": "Alex Martin",
+    "email": "alex.martin@example.com",
+    "phone": "0600000000",
+    "phoneCountryCode": "+33",
+    "dateOfBirth": "2003-05-17",
+    "nationality": ["French"],
+    "gender": null
+  },
+
+  "diversity": {
+    "_note": "Questionnaires volontaires (égalité des chances). null = laissé à remplir à la main.",
+    "genderIdentity": null,
+    "transgender": null,
+    "sexualOrientation": null,
+    "pronouns": null,
+    "ethnicityPreferences": [],
+    "hispanicOrLatino": null,
+    "militaryService": null,
+    "disability": null
+  },
+
+  "address": {
+    "street": "1 rue de l'Exemple",
+    "city": "Paris",
+    "postalCode": "75001",
+    "region": "Île-de-France",
+    "department": "Paris",
+    "country": "France"
+  },
+
+  "links": {
+    "linkedin": "https://www.linkedin.com/in/alex-martin-example/",
+    "github": null,
+    "website": null
+  },
+
+  "education": [
+    {
+      "_note": "Le premier élément est la formation actuelle : c'est lui qui remplit les formulaires.",
+      "school": "École Alpha & Beta Business School",
+      "schoolShort": "École Alpha / Beta",
+      "jointSchool": "Beta Business School",
+      "degree": "Bachelor of Science",
+      "degreePreferences": ["BSc Hons", "BSc"],
+      "officialTitle": "Bachelor of Science in Data and Management",
+      "field": "Data Science & Finance",
+      "level": "Bac+4",
+      "startDate": "2023-09",
+      "endDate": "2027-06",
+      "expectedGraduation": "2027-06",
+      "inProgress": true,
+      "currentYear": "4th year (final year)",
+      "city": "Paris",
+      "country": "France",
+      "gpa": null,
+      "honors": null
+    },
+    {
+      "school": "Universidad Ejemplo",
+      "degree": "Exchange semester",
+      "field": "Economics",
+      "startDate": "2026-03",
+      "endDate": "2026-07",
+      "inProgress": false,
+      "city": "Madrid",
+      "country": "Spain"
+    }
+  ],
+
+  "experience": [
+    {
+      "_note": "Le premier élément est le plus récent. Description en anglais, 2-3 phrases avec des chiffres.",
+      "company": "Acme Bank",
+      "title": "M&A Analyst Intern",
+      "type": "Internship",
+      "startDate": "2025-06",
+      "endDate": "2025-12",
+      "current": false,
+      "city": "Paris",
+      "country": "France",
+      "description": "Built valuation models for three mid-cap transactions and prepared pitch materials."
+    }
+  ],
+
+  "activities": [
+    { "organization": "Finance Society", "role": "Treasurer", "startDate": "2024-09", "endDate": null }
+  ],
+
+  "languages": [
+    { "language": "French", "level": "Native", "cefr": "C2" },
+    { "language": "English", "level": "Fluent", "cefr": "C1" },
+    { "language": "Spanish", "level": "Intermediate", "cefr": "B2" }
+  ],
+
+  "skills": ["Python", "Excel", "SQL"],
+
+  "answers": {
+    "workAuthorizationEU": true,
+    "workAuthorizationUK": false,
+    "workAuthorizationSwitzerland": true,
+    "workAuthorizationUS": false,
+    "requiresSponsorshipEU": false,
+    "requiresSponsorshipUK": true,
+    "requiresSponsorshipSwitzerland": false,
+    "requiresSponsorshipUS": true,
+    "availabilityStart": "2027-01",
+    "internshipDurationMonths": 6,
+    "willingToRelocate": true,
+    "howDidYouHear": "Company website",
+    "noticePeriod": "None (student)",
+    "hasCampusAddress": false,
+    "startedUniversity": true,
+    "studyingAdditionalDegree": false,
+    "previousUniversityEducation": false,
+    "acceptConsents": null,
+    "consentAiRecording": null,
+    "knowsSomeoneAtCompany": false,
+    "governmentOfficial": false,
+    "registeredRepresentative": false,
+    "holdsUsStudentVisa": false,
+    "namePronunciation": null
+  }
+}

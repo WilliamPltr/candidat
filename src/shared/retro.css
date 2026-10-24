@@ -1,0 +1,219 @@
+/* Retro design system: Mac OS 8/9 platinum + translucent-colour accents. See context/DESIGN.md. */
+
+@font-face {
+  font-family: "Pixelify Sans";
+  font-style: normal;
+  font-weight: 400 600;
+  src: url("../../assets/fonts/PixelifySans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Pixelify Sans";
+  font-style: normal;
+  font-weight: 400 600;
+  src: url("../../assets/fonts/PixelifySans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* Platinum chrome */
+  --platinum: #DDDDDD;
+  --platinum-hi: #FFFFFF;
+  --platinum-lo: #888888;
+  --platinum-mid: #BBBBBB;
+  --ink: #000000;
+  --paper: #FFFFFF;
+  --dim: #6B6B6B;
+
+  /* Accent colours, each with a role */
+  --bondi: #0095B6;
+  --bondi-dark: #006A82;
+  --lime: #7DBA00;
+  --tangerine: #F28C00;
+  --strawberry: #E8336D;
+  --grape: #7A3FA8;
+  --blueberry: #2F5DBE;
+
+  --desktop: #5C8FA3;
+
+  --pixel: "Pixelify Sans", Geneva, Verdana, sans-serif;
+  --body: Geneva, Verdana, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body.retro {
+  margin: 0;
+  font: 12px/1.35 var(--body);
+  color: var(--ink);
+}
+
+/* Desktop with a 2x2 pixel dither pattern (options page) */
+body.desktop {
+  min-height: 100vh;
+  background-color: var(--desktop);
+  background-image:
+    linear-gradient(45deg, rgba(0,0,0,.08) 25%, transparent 25%, transparent 75%, rgba(0,0,0,.08) 75%),
+    linear-gradient(45deg, rgba(0,0,0,.08) 25%, transparent 25%, transparent 75%, rgba(0,0,0,.08) 75%);
+  background-size: 4px 4px;
+  background-position: 0 0, 2px 2px;
+}
+
+.pixel-text, .titlebar .title, .btn, .tab, .caption {
+  font-family: var(--pixel);
+  font-size: 13px;
+  -webkit-font-smoothing: none;
+}
+
+/* Window */
+.win {
+  background: var(--platinum);
+  border: 1px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink), inset 1px 1px 0 var(--platinum-hi), inset -1px -1px 0 var(--platinum-lo);
+}
+.titlebar {
+  height: 20px;
+  margin: 2px 3px 0;
+  display: flex;
+  align-items: center;
+  position: relative;
+  background: repeating-linear-gradient(to bottom, var(--platinum-hi) 0 1px, var(--platinum-mid) 1px 2px);
+}
+.titlebar .box {
+  width: 11px;
+  height: 11px;
+  margin: 0 4px;
+  flex: none;
+  border: 1px solid var(--ink);
+  background: var(--platinum);
+  box-shadow: inset 1px 1px 0 var(--platinum-hi), inset -1px -1px 0 var(--platinum-lo);
+}
+.titlebar .spacer { flex: 1; }
+.titlebar .title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 8px;
+  background: var(--platinum);
+  white-space: nowrap;
+}
+.win.inactive .titlebar { background: var(--platinum); }
+.win.inactive .title { color: var(--dim); }
+.win.ai .titlebar { background: repeating-linear-gradient(to bottom, #BFE6EF 0 1px, var(--bondi) 1px 2px); }
+.win-body { padding: 12px; }
+
+.sep {
+  height: 0;
+  margin: 10px 0;
+  border-top: 1px solid var(--platinum-lo);
+  border-bottom: 1px solid var(--platinum-hi);
+}
+.small { color: var(--dim); font-size: 11px; }
+
+/* Buttons */
+.btn {
+  height: 22px;
+  padding: 0 14px;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  background: var(--platinum);
+  color: var(--ink);
+  box-shadow: inset 1px 1px 0 var(--platinum-hi), inset -1px -1px 0 var(--platinum-lo);
+  cursor: pointer;
+}
+.btn:active {
+  background: var(--platinum-lo);
+  color: #fff;
+  box-shadow: inset 1px 1px 0 #555, inset -1px -1px 0 var(--platinum-mid);
+}
+.btn:focus-visible { outline: 1px dotted var(--ink); outline-offset: 2px; }
+.btn:disabled { color: var(--dim); cursor: default; }
+.btn.default {
+  margin: 4px;
+  box-shadow: 0 0 0 3px var(--bondi), 0 0 0 4px var(--ink), inset 1px 1px 0 var(--platinum-hi), inset -1px -1px 0 var(--platinum-lo);
+}
+.actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* Inputs */
+.field { display: grid; grid-template-columns: 150px 1fr; align-items: start; gap: 8px; margin: 6px 0; }
+.field > label { padding-top: 3px; }
+.input {
+  width: 100%;
+  min-height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font: 12px/1.35 var(--body);
+  box-shadow: inset 1px 1px 0 var(--platinum-lo);
+}
+textarea.input { padding: 3px 4px; resize: vertical; min-height: 54px; }
+select.input { padding: 0 2px; }
+.input:focus { outline: 2px solid var(--bondi); outline-offset: 0; }
+
+/* Tabs */
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: -1px; position: relative; }
+.tab {
+  padding: 2px 10px;
+  border: 1px solid var(--ink);
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  background: var(--platinum-mid);
+  color: var(--ink);
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--platinum); padding-bottom: 3px; }
+.tab:focus-visible { outline: 1px dotted var(--ink); outline-offset: -4px; }
+.panel { border: 1px solid var(--ink); padding: 10px; box-shadow: inset 1px 1px 0 var(--platinum-hi); }
+
+/* Grouped fields */
+.group {
+  margin: 0 0 12px;
+  padding: 8px 10px 4px;
+  border: 1px solid var(--platinum-lo);
+  box-shadow: 1px 1px 0 var(--platinum-hi), inset 1px 1px 0 var(--platinum-hi);
+}
+.group > legend { padding: 0 6px; font-family: var(--pixel); font-size: 13px; -webkit-font-smoothing: none; }
+.group-actions { display: flex; justify-content: flex-end; gap: 10px; margin: 4px 0 6px; }
+
+/* Progress bar: the signature element, segmented by status */
+.progress {
+  height: 12px;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  box-shadow: inset 1px 1px 0 var(--platinum-lo);
+}
+.progress span { height: 100%; border-right: 1px solid var(--ink); }
+.progress span:last-child { border-right: 0; }
+.progress.busy {
+  background: repeating-linear-gradient(-45deg, var(--bondi) 0 6px, var(--platinum-hi) 6px 12px);
+  background-size: 17px 17px;
+  animation: pole 1s linear infinite;
+}
+@keyframes pole { to { background-position: 17px 0; } }
+@media (prefers-reduced-motion: reduce) { .progress.busy { animation: none; } }
+
+/* Status dots and legend */
+.dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 1px solid var(--ink); vertical-align: -1px; }
+.c-lime { background: var(--lime); }
+.c-grape { background: var(--grape); }
+.c-tan { background: var(--tangerine); }
+.c-straw { background: var(--strawberry); }
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin-top: 8px; }
+
+/* Lists */
+.list { max-height: 130px; overflow: auto; border: 1px solid var(--ink); background: var(--paper); box-shadow: inset 1px 1px 0 var(--platinum-lo); }
+.list > div { display: flex; align-items: center; gap: 6px; padding: 3px 6px; }
+.list > div.sel { background: var(--bondi); color: #fff; }
+
+/* Alert box */
+.alert { display: flex; gap: 14px; }
+.alert svg { flex: none; }
+
+/* Highlights injected into web pages: outline only, never changes layout */
+.mark-filled { outline: 2px solid var(--lime); outline-offset: 1px; }
+.mark-ai { outline: 2px solid var(--grape); outline-offset: 1px; }
+.mark-review { outline: 2px solid var(--tangerine); outline-offset: 1px; }
+.mark-unknown { outline: 2px dashed var(--strawberry); outline-offset: 1px; }

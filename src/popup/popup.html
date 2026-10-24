@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Candidat</title>
+  <link rel="stylesheet" href="../shared/retro.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body class="retro popup">
+  <div class="win">
+    <div class="titlebar" aria-hidden="true"><span class="box"></span><span class="spacer"></span><span class="title">Candidat</span><span class="box"></span></div>
+    <div class="win-body">
+      <div>Portail détecté : <b id="ats">aucun</b></div>
+      <div class="small" id="step">Ouvre un formulaire de candidature.</div>
+      <div class="region">
+        <label for="job-region">Zone du poste</label>
+        <select class="input" id="job-region">
+          <option value="">Automatique</option>
+          <option value="EU">Union européenne</option>
+          <option value="UK">Royaume-Uni</option>
+          <option value="Switzerland">Suisse</option>
+          <option value="US">États-Unis</option>
+        </select>
+      </div>
+      <div class="progress gap" id="progress" role="img" aria-label="Aucun champ analysé"></div>
+      <div class="legend">
+        <span><i class="dot c-lime"></i>Rempli <span id="n-filled">0</span></span>
+        <span><i class="dot c-grape"></i>IA <span id="n-ai">0</span></span>
+        <span><i class="dot c-tan"></i>À vérifier <span id="n-review">0</span></span>
+        <span><i class="dot c-straw"></i>À compléter <span id="n-unknown">0</span></span>
+      </div>
+      <div class="sep"></div>
+      <div class="actions">
+        <button type="button" class="btn" id="clear-btn">Effacer les repères</button>
+        <button type="button" class="btn default" id="fill-btn">Remplir</button>
+      </div>
+      <p class="small hint" id="hint" hidden>Beaucoup de champs non reconnus. Enregistre la page pour que je l'analyse.</p>
+      <p class="small links"><a href="#" id="options-link">Ouvrir les options</a> <a href="#" id="save-link">Enregistrer la page</a></p>
+    </div>
+  </div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

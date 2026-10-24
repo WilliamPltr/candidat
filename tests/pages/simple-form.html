@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<body>
+<form id="application">
+  <h2>My Information</h2>
+  <label for="fn">First Name *</label><input id="fn" name="first_name" required>
+  <label for="ln">Nom de famille</label><input id="ln" name="lastname">
+  <label>Email <input type="email" name="mail"></label>
+  <label for="ph">Téléphone</label><input id="ph" type="tel">
+  <label for="li">LinkedIn URL</label><input id="li" name="urls[LinkedIn]">
+  <label for="city">City</label><input id="city" value="Lyon">
+  <label for="dob">Date of birth</label><input id="dob" type="date">
+  <label for="grad">Expected graduation</label><input id="grad" placeholder="MM/YYYY">
+  <label for="country">Country</label>
+  <select id="country"><option value="">Choose...</option><option value="de">Germany</option><option value="fr">France</option></select>
+  <label for="nat">Nationality</label>
+  <select id="nat"><option value="">Choose...</option><option value="fr">French</option><option value="de">German</option></select>
+
+  <fieldset><legend>Are you authorized to work in the EU?</legend>
+    <label><input type="radio" name="euauth" value="y"> Yes</label>
+    <label><input type="radio" name="euauth" value="n"> No</label>
+  </fieldset>
+
+  <h2>Education</h2>
+  <label for="school">School or University</label><input id="school">
+  <label for="edustart">Start date</label><input id="edustart" type="month">
+
+  <label for="why">Why do you want to join us?</label><textarea id="why"></textarea>
+  <label for="desk">Preferred desk location</label><input id="desk">
+  <label for="badge">Badge number *</label><input id="badge" required>
+  <div><div class="label">Language skills (check all that apply)</div>
+    <ul>
+      <li><label><input type="checkbox" name="langs" value="en"> English</label></li>
+      <li><label><input type="checkbox" name="langs" value="fr"> French</label></li>
+      <li><label><input type="checkbox" name="langs" value="de"> German</label></li>
+    </ul>
+  </div>
+  <label><input type="checkbox" name="consent" id="consent"> I agree to be contacted about future jobs</label>
+  <input type="hidden" name="csrf" value="x">
+  <input type="file" id="cv" name="resume">
+  <div id="shadow-host"></div>
+  <button type="submit" id="submit-btn">Submit application</button>
+</form>
+<script>
+  const root = document.getElementById("shadow-host").attachShadow({ mode: "open" });
+  root.innerHTML = '<label for="gh">GitHub</label><input id="gh">';
+</script>
+</body>
+</html>

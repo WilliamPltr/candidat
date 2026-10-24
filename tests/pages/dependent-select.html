@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<body>
+<form>
+  <label for="loc">Location</label>
+  <select id="loc"><option value="">Select</option></select>
+  <label for="city">City/Town</label><input id="city">
+  <label for="state">County/State</label>
+  <select id="state"><option value="">Select</option><option value="w1">Alberta</option><option value="w2">Bavaria</option><option value="w3">Texas</option></select>
+  <label for="zip">Postcode</label><input id="zip">
+</form>
+<script>
+  // Country list, then cities loaded asynchronously after the country changes (like an AJAX lookup).
+  const loc = document.getElementById("loc");
+  const countries = ["Afghanistan", "France", "Germany", "Italy", "Spain"];
+  for (let i = 0; i < 120; i++) countries.push("Country " + i);
+  for (const c of countries) loc.add(new Option(c, c));
+  loc.addEventListener("change", () => {
+    // Like Select2: the widget re-renders right away, long before the lookup answers.
+    document.body.append(Object.assign(document.createElement("span"), { textContent: loc.value }));
+    setTimeout(() => {
+      // Like Morgan Stanley: the world list is swapped for the country's list, 2 s later.
+      // Old (pre-2016) French regions, as on some portals.
+      const state = document.getElementById("state");
+      state.replaceChildren(new Option("Select", ""));
+      for (const r of ["Alsace", "Aquitaine", "Bretagne"]) state.add(new Option(r, r));
+    }, 2000);
+  });
+  // Like some address widgets: changing the postcode reloads the state list, which loses its value.
+  document.getElementById("zip").addEventListener("change", () => {
+    const state = document.getElementById("state");
+    state.replaceChildren(new Option("Select", ""));
+    setTimeout(() => { for (const r of ["Alsace", "Aquitaine", "Bretagne"]) state.add(new Option(r, r)); }, 300);
+  });
+  // Records keystrokes to check that text is typed, not pasted.
+  window.keys = 0;
+  document.getElementById("zip").addEventListener("keydown", () => window.keys++);
+</script>
+</body>
+</html>
