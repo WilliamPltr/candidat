@@ -67,6 +67,7 @@ test("generalization set 1 (other portals)", () => {
   ["Are any of your relatives or members of your household employed by the Firm?", S, "answers.knowsSomeoneAtCompany"],
   ["If yes, please outline the details of your current visa (Tier, expiration date, sponsor, etc.)", "textarea", null],
   ["Graduation Month", S, "education[0].expectedGraduation"],
+  ["Which level of degree are you currently completing?", "radio", "education[0].degree"],
   ["Have you graduated?", S, "education[0].graduated"], ["Would you like to include any previous universities or degrees?", S, "answers.previousUniversityEducation"],
   ["Are you considering taking a Masters?", S, "answers.considersMasters"], ["Do you plan to pursue an MBA?", S, "answers.considersMasters"], ["Name of your university", T, "education[0].school"],
   ["Have you ever been interviewed by Rothschild & Co?", S, "answers.previouslyApplied"], ["Have you previously applied to Goldman Sachs?", S, "answers.previouslyApplied"],

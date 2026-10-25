@@ -215,3 +215,17 @@ test("a free-text answer says N/A when the label asks for it, No otherwise", () 
   assert.equal(referred.value, "N/A");
   assert.equal(related.value, "No");
 });
+
+test("open questions answered with facts from the profile: languages known, distinctions and roles", () => {
+  const field = (label, kind = "textarea") => ({ fieldId: label, label, kind, options: null, optionEls: [], required: false, section: null, currentValue: null });
+  const p = { programming: [{ language: "Python", level: "Advanced" }, { language: "SQL", level: "Intermediate" }],
+    awards: [{ title: "1st out of 74 at a trading challenge" }], activities: [{ organization: "Finance Club", role: "Treasurer", startDate: "2023-11", endDate: "2024-11" }] };
+  const [langs, honours, essay] = planFill([
+    field("Please note any other computer programming languages that you have experience with"),
+    field("Please note any positions of responsibility / awards / accomplishments relevant to this role"),
+    field("In 300 words or less, please state why you are interested in this programme"),
+  ], p);
+  assert.equal(langs.value, "Python (Advanced), SQL (Intermediate)");
+  assert.equal(honours.value, "Treasurer, Finance Club (2023-2024); 1st out of 74 at a trading challenge");
+  assert.equal(essay.status, "unknown", "a motivation essay is not a fact: left for the user");
+});

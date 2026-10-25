@@ -106,7 +106,8 @@ export function isVisible(el) {
 function textWithoutControls(node) {
   const copy = node.cloneNode(true);
   // Widgets drawn over a <select> (Select2) print the current choice or a placeholder: not label text.
-  copy.querySelectorAll(`${FIELD_SELECTOR}, script, style, .select2-container, .select2`).forEach((n) => n.remove());
+  // Icons carry a fallback text ("SVGs not supported by this browser"): not label text either.
+  copy.querySelectorAll(`${FIELD_SELECTOR}, script, style, svg, .select2-container, .select2`).forEach((n) => n.remove());
   return squash(copy.textContent);
 }
 

@@ -95,13 +95,16 @@ export const RULES = [
 
   // Education (first entry of the profile = current studies)
   // "Niveau de formation visé": the degree being prepared (Bachelor, Master 1...).
-  { key: "education[0].degree", kinds: CHOICE, patterns: [/\bniveau de (formation|diplome|etudes) (vise|prepare|en cours)\b/, /\b(diplome|formation) (prepare|vise|en cours)\b/, /\bdegree (being )?(pursued|prepared|sought)\b/] },
+  { key: "education[0].degree", kinds: CHOICE, patterns: [/\blevel of (the )?(degree|qualification) (are you |you are )?(currently )?(completing|pursuing|studying|doing)\b/, /\bniveau de (formation|diplome|etudes) (vise|prepare|en cours)\b/, /\b(diplome|formation) (prepare|vise|en cours)\b/, /\bdegree (being )?(pursued|prepared|sought)\b/] },
   { key: "education[0].studyLevel", kinds: CHOICE, patterns: [/\beducation level\b/, /\blevel of (education|study|studies)\b/, /\b(degree|study) level\b/, /\bniveau d etudes\b/, /\bhighest level\b/] },
   { key: "education[0].graduated", kinds: CHOICE, patterns: [/\bhave you (already )?graduated\b/, /\bare you (a )?graduate\b/, /\betes vous (deja )?diplome\b/] },
   { key: "education[0].degreeStatus", kinds: CHOICE, patterns: [/\bdegree (expected|obtained)\b/, /\b(expected|obtained) (or )?(expected|obtained)\b/, /\bdiplome (obtenu|en cours)\b/] },
   { key: "education[0].expectedGraduation", patterns: [/\bexpected graduation\b/, /^graduation$/, /\bgraduation (date|year|month)\b/, /\b(date|year|month) of graduation\b/, /\bdate de diplome\b/, /\bannee de diplome\b/, /\bdate de fin d etudes\b/] },
   { key: "answers.startedUniversity", patterns: [/\bhave you (started|begun|commenced) (college|university|higher education)/, /\b(started|begun) (college|university)\b/, /\bavez vous commence (vos etudes|l universite)/] },
   { key: "education[0].school", not: QUESTION, patterns: [/\bschool\b/, /\buniversity\b/, /\bcollege\b/, /\becole\b/, /\buniversite\b/, /\binstitution\b/, /\betablissement\b/] },
+  // Open questions whose answer is a fact the profile holds: the languages known, the distinctions.
+  { key: "programming.summary", kinds: ["text", "textarea"], patterns: [/\b(other |additional )?(computer |programming |coding )(languages?|skills)\b.*\b(experience|know|familiar|proficien)/, /\b(programming|coding) languages?\b/] },
+  { key: "awards.summary", kinds: ["text", "textarea"], patterns: [/\bpositions? of responsibility\b/, /\b(awards?|accomplishments?|achievements?|distinctions?|honou?rs)\b/] },
   { key: "education[0].degree", patterns: [/\bwhat (degree|qualification) are you (currently |now |presently )?(pursuing|studying|seeking|working)/, /^degree\b/, /\bdegree (type|level|title)\b/, /^diplome\b/, /\bqualification\b/] },
   { key: "education[0].field", patterns: [/\bfield of study\b/, /\bmajor\b/, /\bdiscipline\b/, /\bspecialite\b/, /\bfiliere\b/, /\barea of study\b/, /\bcourse of study\b/, /\bsubject\b/] },
   { key: "education[0].gpaScaleMax", patterns: [/\bscale out of\b/, /\b(gpa|grade) (scale )?maximum\b/] },

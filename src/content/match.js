@@ -340,6 +340,18 @@ function readValue(profile, key, jobRegion, field = null) {
     const title = normalizeText(jobTitle);
     return { value: Boolean(name) && new RegExp(`(^| )${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`).test(title), inferred: false };
   }
+  // Facts written out for an open question: "Python (Advanced), SQL (Advanced)".
+  if (key === "programming.summary") {
+    const list = (getByKey(profile, "programming") ?? []).filter((p) => !isMissing(p?.language));
+    return { value: list.length ? list.map((p) => (isMissing(p.level) ? p.language : `${p.language} (${p.level})`)).join(", ") : null, inferred: false };
+  }
+  if (key === "awards.summary") {
+    const awards = (getByKey(profile, "awards") ?? []).map((a) => a?.title).filter((t) => !isMissing(t));
+    const roles = (getByKey(profile, "activities") ?? []).filter((a) => !isMissing(a?.role) && !isMissing(a?.organization))
+      .map((a) => `${a.role}, ${a.organization}${a.startDate ? ` (${String(a.startDate).slice(0, 4)}${a.endDate ? `-${String(a.endDate).slice(0, 4)}` : "-present"})` : ""}`);
+    const text = [...roles, ...awards].join("; ");
+    return { value: text ? (text.length > 700 ? `${text.slice(0, 697)}...` : text) : null, inferred: false };
+  }
   if (key === "experience.current.company") {
     const list = getByKey(profile, "experience") ?? [];
     // Among current positions, the one with the best priority.
