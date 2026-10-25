@@ -6,6 +6,8 @@ import { applyEntry, optionSignature, waitForDependents } from "./fill.js";
 import { clearMarks, markField, unmarkField } from "./highlight.js";
 import { capturePage as captureSnapshot } from "./capture.js";
 import { detectJobRegion } from "./job-context.js";
+import { addMissingBlocks, addMissingLanguages } from "./items.js";
+import { normalizeText } from "../shared/normalize.js";
 
 // Summary of the last fill (labels and statuses, no values), embedded in page snapshots
 // so the analysis of a saved fixture knows what actually happened in Firefox.
@@ -20,6 +22,26 @@ function summarize(entry) {
 }
 
 const elementsOf = (field) => field.elements ?? [field.element];
+const SCHOOL_KEY = /^education\[\d+\]\.(school|jointSchool)$/;
+
+// One line per action for the debug recorder: which field, what for, in which pass. No value.
+function traceStep(pass, entry) {
+  if (/jsdom/i.test(globalThis.window?.navigator?.userAgent ?? "")) return;
+  try {
+    const f = entry.field;
+    console.info(`[candidat-trace] ${JSON.stringify({ what: "step", pass, label: f.label?.slice(0, 80), kind: f.kind, key: entry.profileKey, note: entry.note })}`);
+  } catch {}
+}
+
+// One line in the page console after each fill, read by the debug recorder (scripts/watch.js):
+// counts, labels and statuses, never a value.
+function traceRun(what) {
+  if (/jsdom/i.test(globalThis.window?.navigator?.userAgent ?? "")) return; // not in the tests
+  try {
+    const fields = lastRun.fields.filter((f) => f.status !== "skip").map((f) => ({ label: f.label?.slice(0, 120), kind: f.kind, status: f.status, key: f.profileKey, note: f.note }));
+    console.info(`[candidat-trace] ${JSON.stringify({ what, report: lastRun.report, fields })}`);
+  } catch {}
+}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // What the field should hold after our write, to detect a page that resets it afterwards.
@@ -27,16 +49,29 @@ function expectedOf(entry) {
   const { field } = entry;
   if (field.kind === "file") return null;
   if (field.kind === "checkboxes") return null;
+  // Values picked through a search box: the list only holds them once chosen, nothing to compare.
+  if (entry.search || entry.choice) return null;
   if (field.kind === "checkbox") return { el: field.element, checked: true };
   if (field.kind === "select") return { el: field.element, value: field.optionEls[entry.optionIndex]?.value };
   if (field.kind === "radio") return { el: field.optionEls[entry.optionIndex], checked: true };
   return { el: field.element, value: entry.value };
 }
 
+// Same value as written, give or take what the page reformats ("01" shown as "1", case, spaces).
+const loose = (v) => String(v ?? "").trim().toLowerCase().replace(/^0+(?=\d)/, "");
+// The element now standing for the one written: itself, or the copy the page drew in its place
+// (Workday redraws its lists of boxes), found by id.
+function liveOf(expected) {
+  const el = expected?.el;
+  if (!el) return null;
+  return el.isConnected ? el : (el.id ? el.ownerDocument.getElementById(el.id) : null);
+}
+
 function isLost(expected) {
   if (!expected) return false;
-  if (!expected.el?.isConnected) return true;
-  return expected.checked ? !expected.el.checked : expected.el.value !== expected.value;
+  const el = liveOf(expected);
+  if (!el) return false; // gone for good (block removed): nothing to repair
+  return expected.checked ? !el.checked : loose(el.value) !== loose(expected.value);
 }
 
 const REGION_LABEL = /\b(county|state|province|region|departement|department)\b/i;
@@ -56,7 +91,7 @@ function pendingDependents(plan, from) {
 // Some pages reload a list after a later field changes (postcode -> state list) or answer an AJAX
 // call late (2 s and more) and lose our value. For a few seconds after the fill, watch what we wrote;
 // when a value is lost and its options are stable again, write it once more with the fresh options.
-async function refillLost(applied, profile, jobRegion, documents, { watchMs = 5000, pollMs = 300 } = {}) {
+async function refillLost(applied, profile, jobRegion, documents, { watchMs = 5000, pollMs = 300, title = "" } = {}) {
   const refilled = [];
   const done = new Set();
   const deadline = Date.now() + watchMs;
@@ -66,16 +101,19 @@ async function refillLost(applied, profile, jobRegion, documents, { watchMs = 50
     const lost = applied.filter((a) => !done.has(a) && isLost(a.expected));
     const signatures = new Map(lost.map((a) => [a, a.entry.field.kind === "select" ? optionSignature(a.entry.field.element) : ""]));
     // Only rewrite once the list has stopped changing and the field is visible.
-    const ready = lost.filter((a) => previous.get(a) === signatures.get(a) && isVisible(a.entry.field.element)
+    const ready = lost.filter((a) => previous.get(a) === signatures.get(a) && isVisible(liveOf(a.expected) ?? a.entry.field.element)
       && (a.entry.field.kind !== "select" || [...a.entry.field.element.options].some((o) => o.value !== "")));
     previous = signatures;
     if (!ready.length) continue;
-    const fresh = planFill(extractFields(document), profile, { overwrite: true, jobRegion, documents });
+    const fresh = planFill(extractFields(document), profile, { overwrite: true, jobRegion, documents, title });
     for (const a of ready) {
       done.add(a);
       const { entry } = a;
-      const again = fresh.find((e) => e.field.element === entry.field.element) ?? fresh.find((e) => e.field.fieldId === entry.field.fieldId);
+      const live = liveOf(a.expected);
+      const again = fresh.find((e) => e.field.element === entry.field.element) ?? fresh.find((e) => live && e.field.element === live)
+        ?? fresh.find((e) => e.field.fieldId === entry.field.fieldId);
       if (!again || again.status === "skip" || again.status === "unknown") continue;
+      traceStep("repair", again);
       if (await applyEntry(again, documents)) refilled.push({ before: entry, after: again });
     }
   }
@@ -88,15 +126,22 @@ const visibleFieldCount = () => extractFields(document).length;
 export async function fillPage({ profile, overwrite = false, jobRegion: chosenRegion = null, documents = null }) {
   clearMarks();
   // ignored: optional fields we cannot fill. They are left alone, unmarked and out of the counts.
-  const report = { ats: "generic", total: 0, filled: 0, ai: 0, review: 0, unknown: 0, skipped: 0, ignored: 0 };
+  const report = { ats: "generic", total: 0, filled: 0, ai: 0, review: 0, unknown: 0, skipped: 0, ignored: 0, replaced: 0 };
   const handled = new Set();
   const applied = [];
   const seen = [];
-  const detected = detectJobRegion(document);
+  // Repeated blocks the page opens one "Add" at a time (Workday experiences): one per profile entry.
+  try {
+    report.blocksAdded = await addMissingBlocks(profile);
+  } catch (err) {
+    console.warn("Candidat: adding blocks stopped", err);
+  }
+  const detected = detectJobRegion(document, extractFields(document));
   const jobRegion = chosenRegion ?? detected;
   report.jobRegion = jobRegion;
   report.jobRegionDetected = detected;
-  const replan = () => planFill(extractFields(document), profile, { overwrite, jobRegion, documents })
+  const title = [document.title, ...[...document.querySelectorAll("h1, h2")].map((h) => h.textContent)].join(" ");
+  const replan = () => planFill(extractFields(document), profile, { overwrite, jobRegion, documents, title })
     .filter((e) => !elementsOf(e.field).some((el) => handled.has(el)));
 
   let plan = replan();
@@ -109,7 +154,10 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
       continue;
     }
     // The page may have hidden it meanwhile (a "No" answer hides the block that depends on it).
-    if (!isVisible(entry.field.element)) {
+    // A CV input is the exception: it is usually hidden behind a custom button, or in an upload
+    // section the candidate opens later, and the page shows the chosen file once it opens.
+    const hiddenUpload = entry.field.kind === "file" && entry.document;
+    if (!hiddenUpload && !isVisible(entry.field.element)) {
       entry.status = "hidden";
       continue;
     }
@@ -122,10 +170,22 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
 
     const isChoice = entry.field.kind === "select" || entry.field.kind === "radio";
     const dependents = isChoice ? pendingDependents(plan, i) : [];
+    // Two school blocks never get the same school (the partner school is each one's fallback).
+    if (SCHOOL_KEY.test(entry.profileKey ?? "") && entry.field.kind !== "select") {
+      const taken = seen.filter((e) => e !== entry && SCHOOL_KEY.test(e.profileKey ?? "")).map((e) => e.chosen ?? e.field.currentValue).filter(Boolean);
+      entry.exclude = [...(entry.exclude ?? []), ...taken.map(normalizeText)];
+    }
+    traceStep("fill", entry);
     const changed = await applyEntry(entry, documents);
+    if (typeof changed === "string") entry.chosen = changed;
     // A field that could not be written is downgraded so the user looks at it.
     if (entry.status === "filled" && !changed) entry.status = "review";
     if (changed) applied.push({ entry, expected: expectedOf(entry) });
+    if (changed && entry.note === "replaced") report.replaced++;
+    if (changed && entry.searchStatus) {
+      entry.status = entry.searchStatus;
+      entry.note = "search";
+    }
     report[entry.status]++;
     markField(entry.field, entry.status);
 
@@ -153,7 +213,7 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
   // Fields that appeared late (blocks shown with a fade after an answer): fill them too. Lists that
   // were still empty when planned (loaded after an earlier answer) get another chance as well.
   for (let round = 0; round < 3; round++) {
-    await sleep(round === 0 ? 400 : 600);
+    await sleep(round === 0 ? 250 : 600);
     for (const entry of seen) {
       if (entry.note !== "no-matching-option" || entry.field.options.length > 0 || entry.retried) continue;
       entry.retried = true;
@@ -178,6 +238,7 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
         continue;
       }
       report.total++;
+      traceStep("second pass", entry);
       const changed = await applyEntry(entry, documents);
       if (entry.status === "filled" && !changed) entry.status = "review";
       if (changed) applied.push({ entry, expected: expectedOf(entry) });
@@ -194,10 +255,17 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
     report.total--;
     entry.status = "hidden";
   }
+  // Lists built one item at a time (Oracle "Ajouter une langue"): the profile's missing languages.
+  try {
+    report.itemsAdded = await addMissingLanguages(profile);
+  } catch (err) {
+    console.warn("Candidat: adding languages stopped", err);
+  }
   lastRun = { at: new Date().toISOString(), report, fields: seen.filter((e) => e.status !== "replaced").map(summarize) };
+  traceRun("fill done");
 
   // Keep watching in the background: the popup gets the report now, late page resets are repaired.
-  guard = refillLost(applied, profile, jobRegion, documents).then((refilled) => {
+  guard = refillLost(applied, profile, jobRegion, documents, { title }).then((refilled) => {
     for (const { before, after } of refilled) {
       if (before.status !== after.status) {
         report[before.status]--;
@@ -207,6 +275,7 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
       seen[seen.indexOf(before)] = after;
     }
     lastRun = { at: new Date().toISOString(), report, fields: seen.filter((e) => e.status !== "replaced").map(summarize) };
+    if (refilled.length) traceRun("fill repaired");
   });
   return report;
 }

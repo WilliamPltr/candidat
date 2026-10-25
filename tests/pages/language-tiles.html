@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Language tiles</title></head>
+<body>
+  <!-- Oracle Candidate Experience "Langues": items added one at a time through a small form. -->
+  <form id="apply">
+    <div class="apply-flow-block">
+      <h3 class="apply-flow-block__title">Langues</h3>
+      <div id="tiles"></div>
+      <div id="form-slot"></div>
+      <button type="button" id="add">Ajouter une langue</button>
+    </div>
+    <button type="submit" id="next">Suivant</button>
+  </form>
+  <script>
+    const catalogue = ["Allemand", "Anglais", "Espagnol", "Français"];
+    let n = 0;
+    window.clicks = { next: 0, cancel: 0 };
+    document.getElementById("next").addEventListener("click", (e) => { e.preventDefault(); window.clicks.next++; });
+    document.getElementById("apply").addEventListener("submit", (e) => e.preventDefault());
+    const pills = (name) => `<div class="input-row"><label>${name}</label><ul role="radiogroup" aria-label="${name}">${["A1","A2","B1","B2","C1","C2"].map((l) => `<li><button type="button" role="radio" aria-checked="false">${l}</button></li>`).join("")}</ul></div>`;
+    document.getElementById("add").addEventListener("click", () => {
+      n++;
+      const slot = document.getElementById("form-slot");
+      slot.innerHTML = `<div class="input-row"><label id="l${n}">Langue</label><input id="lang${n}" type="text" role="combobox" aria-labelledby="l${n}" aria-controls="list${n}"><div role="grid" id="list${n}"></div></div>`
+        + pills("Lu") + pills("Ecrit") + pills("Parlé")
+        + `<button type="submit" id="cancel">Annuler</button><button type="submit" data-qa="profileItemInlineSaveButton" id="save">Ajouter une langue</button>`;
+      const input = slot.querySelector("input");
+      const list = slot.querySelector("[role=grid]");
+      input.addEventListener("input", () => {
+        list.innerHTML = catalogue.filter((c) => c.toLowerCase().includes(input.value.toLowerCase())).map((c) => `<div role="gridcell">${c}</div>`).join("");
+        for (const cell of list.children) cell.addEventListener("click", () => { input.value = cell.textContent; list.innerHTML = ""; });
+      });
+      for (const b of slot.querySelectorAll("[role=radio]")) b.addEventListener("click", () => {
+        for (const o of b.closest("[role=radiogroup]").querySelectorAll("[role=radio]")) o.setAttribute("aria-checked", String(o === b));
+      });
+      slot.querySelector("#cancel").addEventListener("click", () => { window.clicks.cancel++; slot.innerHTML = ""; });
+      slot.querySelector("#save").addEventListener("click", () => {
+        const level = [...slot.querySelectorAll("[role=radio][aria-checked=true]")].map((b) => b.textContent).join("/");
+        if (!input.value) return;
+        const tile = document.createElement("div");
+        tile.className = "tile";
+        tile.textContent = `${input.value} ${level}`;
+        document.getElementById("tiles").append(tile);
+        slot.innerHTML = "";
+      });
+    });
+  </script>
+</body>
+</html>

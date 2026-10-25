@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Select2 search</title></head>
+<body>
+  <!-- Minimal stand-in for Select2 4 with AJAX options: opens on mousedown (single) or click
+       (multiple), loads results 150 ms after typing, selects on mouseup. -->
+  <h2>Langues</h2>
+  <form>
+    <label for="lang1">Langue 1<span class="screenReaderVisibility" aria-hidden="true">Sélectionner une option</span></label>
+    <select id="lang1" name="lang1" class="select2-hidden-accessible"><option value="">Sélectionner une option</option></select><span class="select2 select2-container" data-for="lang1"><span class="select2-selection select2-selection--single"></span></span>
+    <h2>Compétences</h2>
+    <label for="skills">Compétences</label>
+    <select id="skills" name="skills[]" multiple class="select2-hidden-accessible"><option value="xl" selected>Microsoft Excel</option></select><span class="select2 select2-container" data-for="skills"><span class="select2-selection select2-selection--multiple"><input class="select2-search__field"></span></span>
+  </form>
+  <script>
+    const catalog = { lang1: ["Français", "Anglais", "Espagnol"], skills: ["Python", "Langage de programmation R", "Microsoft Excel", "SQL"] };
+    for (const container of document.querySelectorAll(".select2")) {
+      const select = document.getElementById(container.dataset.for);
+      const selection = container.querySelector(".select2-selection");
+      let dropdown = null;
+      const close = () => { container.classList.remove("select2-container--open"); dropdown?.remove(); dropdown = null; };
+      const open = () => {
+        container.classList.add("select2-container--open");
+        dropdown = document.createElement("span");
+        dropdown.className = "select2-container select2-container--open";
+        dropdown.innerHTML = '<span class="select2-dropdown">' + (select.multiple ? "" : '<input class="select2-search__field">') + '<ul class="select2-results__options"></ul></span>';
+        document.body.append(dropdown);
+        const search = select.multiple ? container.querySelector(".select2-search__field") : dropdown.querySelector(".select2-search__field");
+        search.oninput = () => setTimeout(() => {
+          const list = dropdown?.querySelector(".select2-results__options");
+          if (!list) return;
+          const found = catalog[select.id].filter((t) => t.toLowerCase().includes(search.value.toLowerCase()));
+          list.innerHTML = found.length ? found.map((t) => `<li class="select2-results__option" aria-selected="${[...select.selectedOptions].some((o) => o.text === t)}">${t}</li>`).join("") : '<li class="select2-results__option select2-results__message">Aucun résultat</li>';
+          for (const li of list.querySelectorAll("li:not(.select2-results__message)")) li.addEventListener("mouseup", () => {
+            const option = new Option(li.textContent, li.textContent, true, true);
+            if (!select.multiple) select.innerHTML = "";
+            select.append(option);
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+            close();
+          });
+        }, 150);
+        search.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+      };
+      selection.addEventListener(select.multiple ? "click" : "mousedown", () => (container.classList.contains("select2-container--open") ? close() : open()));
+    }
+  </script>
+</body>
+</html>

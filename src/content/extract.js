@@ -2,12 +2,22 @@
 
 const SKIPPED_INPUT_TYPES = new Set(["hidden", "submit", "button", "image", "reset"]);
 const FIELD_SELECTOR = "input, textarea, select";
+// Rich-text editors (cover letters, open questions): filled like a textarea.
+const EDITABLE_SELECTOR = '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
+export const isEditable = (el) => el.matches?.(EDITABLE_SELECTOR) ?? false;
+// Another visible control: ends the search for a label. Hidden inputs carry no text, they do not count.
+const OTHER_FIELD = 'input:not([type="hidden"]), textarea, select';
+const holdsField = (node) => node.matches(OTHER_FIELD) || Boolean(node.querySelector(OTHER_FIELD));
 // Section titles. Legends only count for the fields inside their fieldset (see sectionFor).
 const HEADING_SELECTOR = "h1, h2, h3, h4";
 
 const squash = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
 const REQUIRED_MARK = /\s*[*\u2731]+\s*$/;
-const clean = (text) => squash(text).replace(REQUIRED_MARK, "").trim();
+// Select2 and similar widgets print their placeholder inside the label ("Langue 1 Sélectionner une option").
+const PLACEHOLDER_TAIL = /\s*(s[ée]lectionner une option|select an option|choose an option|please select|choose one\.*)\s*$/i;
+// The text of a list button before anything is chosen.
+const PLACEHOLDER_ONLY = /^(select( one)?|choose( one)?|s[ée]lectionner( une option)?|choisir|--+|please select)\W*$/i;
+const clean = (text) => squash(text).replace(REQUIRED_MARK, "").replace(PLACEHOLDER_TAIL, "").replace(REQUIRED_MARK, "").trim();
 
 // Part of a date split into several controls ("Start Date": Month / Year).
 const DATE_PART = /^(month|year|day|mois|annee|année|jour|mm|yyyy|aaaa|dd|jj)$/i;
@@ -18,17 +28,49 @@ const GENERIC_PLACEHOLDER = /^(type (your|a) (response|answer)|type here|enter t
 
 // Closest text block before the node (or before one of its ancestors): typically the question
 // printed above a control that has no <label>. Long text is allowed because questions can be long.
+// A block holding another field ends the search: its text belongs to that field (idea from
+// Bitwarden's autofill, which stops at "new section" elements).
 function neighbourText(start, maxDepth = 4) {
   let node = start;
   for (let depth = 0; depth < maxDepth && node; depth++, node = node.parentElement) {
     let prev = node.previousElementSibling;
     while (prev) {
+      if (holdsField(prev)) return "";
       const t = textWithoutControls(prev);
       if (t && t.length <= 300) return t;
       prev = prev.previousElementSibling;
     }
   }
   return "";
+}
+
+// Bare text right next to the control, in the same parent: "First name: <input>" (before) or
+// "<input type=checkbox> I accept the terms" (after, for boxes and radios). Stops at another field.
+function adjacentText(el, direction) {
+  const parts = [];
+  for (let n = direction === "before" ? el.previousSibling : el.nextSibling; n; n = direction === "before" ? n.previousSibling : n.nextSibling) {
+    if (n.nodeType === 1 && (holdsField(n) || /^(BR|BUTTON)$/.test(n.tagName))) break;
+    const t = squash(n.textContent);
+    if (t) parts.push(t);
+  }
+  return squash((direction === "before" ? parts.reverse() : parts).join(" "));
+}
+
+// <dt>Question</dt><dd><input></dd>, and tables whose header row names each column.
+function structuralLabel(el) {
+  const dd = el.closest("dd");
+  if (dd && dd.previousElementSibling?.tagName === "DT") return squash(dd.previousElementSibling.textContent);
+  const cell = el.closest("td");
+  const row = cell?.closest("tr");
+  if (!cell || !row) return "";
+  // Label in the cell on the left ("Name | <input>"), else the header of the column.
+  const left = cell.previousElementSibling;
+  if (left && !left.querySelector(FIELD_SELECTOR)) {
+    const t = squash(left.textContent);
+    if (t) return t;
+  }
+  const header = row.previousElementSibling?.cells?.[cell.cellIndex] ?? row.closest("table")?.querySelector("thead tr")?.cells?.[cell.cellIndex];
+  return header && !header.querySelector(FIELD_SELECTOR) ? squash(header.textContent) : "";
 }
 
 // Every element matching `selector` under `root`, including inside open shadow roots, in DOM order.
@@ -52,14 +94,25 @@ export function isVisible(el) {
 // Text of an element without the form controls it contains (a wrapping <label> includes its own input).
 function textWithoutControls(node) {
   const copy = node.cloneNode(true);
-  copy.querySelectorAll(`${FIELD_SELECTOR}, script, style`).forEach((n) => n.remove());
+  // Widgets drawn over a <select> (Select2) print the current choice or a placeholder: not label text.
+  copy.querySelectorAll(`${FIELD_SELECTOR}, script, style, .select2-container, .select2`).forEach((n) => n.remove());
   return squash(copy.textContent);
 }
 
 function labelFor(el) {
   const root = el.getRootNode();
-  if (el.id) {
-    const byFor = [...root.querySelectorAll("label")].find((l) => l.htmlFor === el.id);
+  // aria-labelledby names the control before any <label> (accessible name order): Oracle's
+  // country code box sits in a "Phone Number" <label> but is labelled "Country code".
+  const labelledBy = el.getAttribute("aria-labelledby");
+  if (labelledBy) {
+    const t = squash(labelledBy.split(/\s+/).map((id) => root.getElementById?.(id)?.textContent ?? "").join(" "));
+    if (t) return t;
+  }
+  // <label for> usually points at the id, sometimes at the name.
+  const name = el.getAttribute("name");
+  if (el.id || name) {
+    const labels = [...root.querySelectorAll("label[for]")];
+    const byFor = labels.find((l) => el.id && l.htmlFor === el.id) ?? labels.find((l) => name && l.htmlFor === name);
     if (byFor) return textWithoutControls(byFor);
   }
   const wrapping = el.closest("label");
@@ -67,13 +120,13 @@ function labelFor(el) {
     const t = textWithoutControls(wrapping);
     if (t) return t;
   }
-  const labelledBy = el.getAttribute("aria-labelledby");
-  if (labelledBy) {
-    const t = squash(labelledBy.split(/\s+/).map((id) => root.getElementById?.(id)?.textContent ?? "").join(" "));
-    if (t) return t;
-  }
   const aria = squash(el.getAttribute("aria-label"));
   if (aria) return aria;
+  const structural = structuralLabel(el);
+  if (structural) return structural;
+  const type = (el.getAttribute("type") || "").toLowerCase();
+  const inline = type === "checkbox" || type === "radio" ? adjacentText(el, "after") || adjacentText(el, "before") : adjacentText(el, "before");
+  if (inline && inline.length <= 300) return inline;
   const neighbour = neighbourText(el);
   if (neighbour) return neighbour;
   const placeholder = clean(el.getAttribute("placeholder"));
@@ -112,7 +165,8 @@ function kindFor(el) {
   if (el.tagName === "SELECT") return "select";
   const type = (el.getAttribute("type") || "text").toLowerCase();
   if (type === "radio" || type === "checkbox" || type === "file") return type;
-  if (el.getAttribute("role") === "combobox" || el.hasAttribute("list")) return "combobox";
+  // Workday search prompts ("School or University": type, Enter, pick a result) behave as comboboxes.
+  if (el.getAttribute("role") === "combobox" || el.hasAttribute("list") || el.getAttribute("data-uxi-widget-type") === "selectinput") return "combobox";
   if (type === "email" || type === "tel") return type;
   if (type === "date" || type === "month") return "date";
   return "text";
@@ -128,6 +182,15 @@ function markedRequired(el) {
   return false;
 }
 
+// The question a box answers: the legend of its fieldset or of the field block holding it.
+function questionOf(el) {
+  for (let box = el.closest('fieldset, [data-automation-id^="formField"], [role="group"]'); box; box = box.parentElement?.closest('fieldset, [data-automation-id^="formField"], [role="group"]')) {
+    const legend = box.querySelector("legend");
+    if (legend) return clean(legend.textContent) || null;
+  }
+  return null;
+}
+
 function describe(el, kind) {
   const base = {
     fieldId: fieldIdFor(el),
@@ -136,7 +199,15 @@ function describe(el, kind) {
     inputType: (el.getAttribute("type") || "").toLowerCase() || null,
     label: labelFor(el),
     name: el.getAttribute("name"),
+    // Ids and names often say what the field is ("legalNameSection_firstName"): used when the label says nothing.
+    htmlId: el.id || null,
+    automationId: el.getAttribute("data-automation-id"),
     autocomplete: el.getAttribute("autocomplete"),
+    lang: el.closest("[lang]")?.getAttribute("lang") ?? null,
+    // A box that is one option of a question asked above it ("business groups you are interested in").
+    question: (el.getAttribute("type") || "").toLowerCase() === "checkbox" ? questionOf(el) : null,
+    // The page says the value it holds is not valid (or not registered): worth writing again.
+    invalid: el.getAttribute("aria-invalid") === "true",
     placeholder: el.getAttribute("placeholder"),
     pattern: el.getAttribute("pattern"),
     options: null,
@@ -167,6 +238,47 @@ function describeSelect(el) {
   field.optionEls = real;
   const selected = el.selectedOptions[0];
   field.currentValue = selected && selected.value !== "" ? clean(selected.textContent) : null;
+  // Select2 widget: its options may only come from a search (AJAX), see fill.js.
+  field.searchable = Boolean(el.nextElementSibling?.classList?.contains("select2"));
+  if (el.multiple) {
+    field.multiple = true;
+    field.selected = [...el.selectedOptions].map((o) => clean(o.textContent));
+  }
+  return field;
+}
+
+// ARIA radio group made of buttons (Oracle "pills": <ul role=radiogroup><button role=radio>).
+// Groups of real radio inputs are handled with the inputs.
+const ARIA_GROUP = '[role="radiogroup"]';
+function describeAriaGroup(group) {
+  const radios = [...group.querySelectorAll('[role="radio"]')].filter((r) => r.tagName !== "INPUT");
+  const root = group.getRootNode();
+  const labelledBy = (group.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean).map((id) => root.getElementById?.(id)?.textContent ?? "").join(" ");
+  const raw = squash(group.getAttribute("aria-label")) || squash(labelledBy) || neighbourText(group);
+  const row = group.closest('[class*="input-row"], .form-group, fieldset') ?? group.parentElement;
+  const field = {
+    fieldId: row?.getAttribute("data-qa") || group.id || cssPath(group),
+    element: radios[0],
+    kind: "radio",
+    inputType: null,
+    label: clean(raw),
+    name: null,
+    htmlId: group.id || null,
+    automationId: null,
+    autocomplete: null,
+    lang: group.closest("[lang]")?.getAttribute("lang") ?? null,
+    placeholder: null,
+    pattern: null,
+    options: radios.map((r) => clean(r.textContent)),
+    optionEls: radios,
+    elements: radios,
+    required: group.getAttribute("aria-required") === "true" || REQUIRED_MARK.test(squash(raw))
+      || Boolean(row?.querySelector('[class*="required"]')) || markedRequired(group),
+    section: sectionFor(group),
+    currentValue: null,
+  };
+  const checked = radios.filter((r) => r.getAttribute("aria-checked") === "true").map((r) => clean(r.textContent));
+  field.currentValue = checked.length ? checked.join(", ") : null;
   return field;
 }
 
@@ -176,7 +288,9 @@ function describeGroup(inputs, kind) {
   const first = radios[0];
   const field = describe(first, kind);
   const group = first.closest('fieldset, [role="radiogroup"]');
-  const legend = group?.querySelector(":scope > legend")?.textContent || group?.getAttribute("aria-label");
+  const labelledBy = group?.getAttribute("aria-labelledby")?.split(/\s+/).map((id) => first.getRootNode().getElementById?.(id)?.textContent ?? "").join(" ");
+  const legend = group?.querySelector(":scope > legend")?.textContent || group?.getAttribute("aria-label") || labelledBy
+    || group?.closest("fieldset")?.querySelector(":scope > legend")?.textContent;
   // Without a legend, the question sits above the list of options.
   const container = first.closest("ul, ol") ?? first.parentElement;
   field.label = clean(legend) || clean(neighbourText(container)) || field.label;
@@ -193,10 +307,22 @@ function describeGroup(inputs, kind) {
 export function extractFields(root = document) {
   const fields = [];
   const groups = new Map(); // "radio:name" / "checkbox:name" -> inputs, in DOM order
-  for (const el of deepQuery(root, FIELD_SELECTOR)) {
+  for (const el of deepQuery(root, `${FIELD_SELECTOR}, ${EDITABLE_SELECTOR}`)) {
+    if (isEditable(el)) {
+      // Only the outer editor: its paragraphs are editable too.
+      if (el.parentElement?.closest(EDITABLE_SELECTOR) || !isVisible(el)) continue;
+      const field = describe(el, "textarea");
+      field.currentValue = squash(el.textContent) || null;
+      fields.push(field);
+      continue;
+    }
     const type = (el.getAttribute("type") || "text").toLowerCase();
     if (el.tagName === "INPUT" && SKIPPED_INPUT_TYPES.has(type)) continue;
     if (el.disabled || el.readOnly) continue;
+    // The text box a list button keeps next to it (Workday): part of the button, not a field.
+    if (el.tagName === "INPUT" && el.previousElementSibling?.matches?.('button[aria-haspopup="listbox"]')) continue;
+    // Copies a page keeps for measuring (auto-growing text areas): hidden from assistive tech, never typed in.
+    if (el.tagName === "TEXTAREA" && el.closest('[aria-hidden="true"]')) continue;
     // File inputs are often visually hidden but still the real control, so they skip the visibility check.
     if (type !== "file" && !isVisible(el)) continue;
 
@@ -217,12 +343,45 @@ export function extractFields(root = document) {
       const field = describe(el, kind);
       if (kind === "checkbox") field.currentValue = el.checked ? "true" : null;
       else if (kind === "file") field.currentValue = el.files?.[0]?.name ?? null;
-      else field.currentValue = el.value ? el.value : null;
+      else if (el.getAttribute("data-uxi-widget-type") === "selectinput") {
+        // The prompt's value is the chosen item, not the text left in its search box.
+        const chosen = [...(el.closest('[data-automation-id="multiSelectContainer"]')?.querySelectorAll('[data-automation-id="selectedItem"]') ?? [])];
+        field.currentValue = chosen.map((c) => clean(c.textContent)).filter(Boolean).join(", ") || null;
+      } else field.currentValue = el.value ? el.value : null;
       fields.push(field);
     }
   }
-  const described = fields.map((f) => {
+  // Buttons that open a list (Workday "Select One"): a question with options known once open.
+  for (const button of deepQuery(root, 'button[aria-haspopup="listbox"]')) {
+    if (button.disabled || !isVisible(button) || button.closest("header, nav, [role=menubar], [role=toolbar]")) continue;
+    const field = describe(button, "listbox");
+    // "Select One Required" is the button's own text: the question is the field's legend or label.
+    if (!field.label || PLACEHOLDER_ONLY.test(field.label.replace(/\s*required$/i, ""))) {
+      const box = button.closest("fieldset, [data-automation-id^='formField'], .form-group");
+      const legend = box?.querySelector("legend, label");
+      field.label = clean(legend?.textContent ?? "");
+      if (REQUIRED_MARK.test(squash(legend?.textContent ?? ""))) field.required = true;
+    }
+    if (!field.label) continue;
+    const text = clean(button.textContent);
+    field.currentValue = !text || PLACEHOLDER_ONLY.test(text) ? null : text;
+    fields.push(field);
+  }
+  for (const group of deepQuery(root, ARIA_GROUP)) {
+    if (group.querySelector('input[type="radio"]') || !group.querySelector('[role="radio"]') || !isVisible(group)) continue;
+    fields.push(describeAriaGroup(group));
+  }
+  const described = fields.flatMap((f) => {
     if (!Array.isArray(f)) return f;
+    // Same name, same label in each block ("I currently work here" once per experience): separate boxes.
+    if (f.type === "checkbox" && f.length > 1 && new Set(f.map((el) => clean(labelFor(el)))).size === 1) {
+      return f.map((box) => {
+        const field = describe(box, "checkbox");
+        field.fieldId = box.id || cssPath(box);
+        field.currentValue = box.checked ? "true" : null;
+        return field;
+      });
+    }
     if (f.type === "radio") return describeGroup(f, "radio");
     // A lone named checkbox stays a single checkbox (consent, terms): never ticked automatically.
     if (f.length === 1) {
@@ -239,5 +398,15 @@ export function extractFields(root = document) {
   for (const parts of dateGroups.values()) {
     if (parts.some((p) => p.currentValue === null)) parts.forEach((p) => { p.currentValue = null; });
   }
-  return described;
+  // Page order: fields gathered in separate sweeps (list buttons, ARIA groups, boxes split out of
+  // a group) go back to where they sit, so the fill runs top to bottom without jumping around.
+  const FOLLOWING = 4; // Node.DOCUMENT_POSITION_FOLLOWING
+  return described
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => {
+      const x = a.f.element, y = b.f.element;
+      if (!x || !y || x === y || x.getRootNode() !== y.getRootNode()) return a.i - b.i;
+      return x.compareDocumentPosition(y) & FOLLOWING ? -1 : 1;
+    })
+    .map(({ f }) => f);
 }

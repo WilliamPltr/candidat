@@ -13,7 +13,7 @@ test("example profile imports, drops comments and documents, keeps other keys", 
   assert.equal(profile.identity.firstName, "Alex");
   assert.equal(profile._comment, undefined);
   assert.equal(profile.documents, undefined);
-  assert.equal(profile.education.length, 2);
+  assert.equal(profile.education.length, 3);
   assert.deepEqual(profile.identity.nationality, ["French"]);
   assert.deepEqual(normalizeProfile({ answerBank: [1] }).answerBank, [1]);
 });

@@ -9,11 +9,12 @@ import { existsSync, readFileSync } from "node:fs";
 const PORT = process.env.BIDI_PORT ?? 9222;
 const [command, arg, ...rest] = process.argv.slice(2);
 const urlFilter = rest[rest.indexOf("--url") + 1] && rest.includes("--url") ? rest[rest.indexOf("--url") + 1] : null;
+const sandbox = rest.includes("--sandbox") ? rest[rest.indexOf("--sandbox") + 1] : null;
 
 // While scripts/watch.js runs it owns the only BiDi session: go through its relay instead.
 try {
   const expression = command === "eval" ? (existsSync(arg) ? readFileSync(arg, "utf8") : arg) : undefined;
-  const res = await fetch("http://127.0.0.1:9333", { method: "POST", body: JSON.stringify({ command, expression, url: urlFilter }) });
+  const res = await fetch("http://127.0.0.1:9333", { method: "POST", body: JSON.stringify({ command, expression, url: urlFilter, sandbox }) });
   const data = await res.json();
   if (data.error) console.error(data.error);
   else if (data.exception) console.log("EXCEPTION:", data.exception);
@@ -62,7 +63,7 @@ ws.onopen = async () => {
       if (!tab) throw new Error("Aucun onglet correspondant.");
       const expression = existsSync(arg) ? readFileSync(arg, "utf8") : arg;
       const result = await send("script.evaluate", {
-        expression, target: { context: tab.context }, awaitPromise: true, resultOwnership: "none",
+        expression, target: { context: tab.context, ...(sandbox ? { sandbox } : {}) }, awaitPromise: true, resultOwnership: "none",
       });
       if (result.type === "exception") console.log("EXCEPTION:", result.exceptionDetails.text);
       else console.log(JSON.stringify(plain(result.result), null, 2));

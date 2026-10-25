@@ -2,7 +2,7 @@ import { MSG } from "../shared/messages.js";
 
 const $ = (id) => document.getElementById(id);
 const ATS_LABELS = { generic: "Générique" };
-const REGION_LABELS = { EU: "UE", UK: "Royaume-Uni", Switzerland: "Suisse", US: "États-Unis" };
+const REGION_LABELS = { EU: "UE", UK: "Royaume-Uni", Switzerland: "Suisse", US: "États-Unis", Other: "reste du monde" };
 const ERRORS = {
   "no-profile": "Profil vide. Remplis-le dans les options.",
   "page-unavailable": "Impossible de lire cette page. Ouvre un formulaire de candidature.",
@@ -24,6 +24,9 @@ function showReport(report) {
     bar.append(seg);
   }
   bar.setAttribute("aria-label", `${report.total} champs : ${report.filled} remplis, ${report.ai} par IA, ${report.review} à vérifier, ${report.unknown} non reconnus`);
+  const blocks = report.blocksAdded ? ` ${report.blocksAdded} bloc${report.blocksAdded > 1 ? "s" : ""} ajouté${report.blocksAdded > 1 ? "s" : ""}.` : "";
+  const items = report.itemsAdded ? ` ${report.itemsAdded} langue${report.itemsAdded > 1 ? "s" : ""} ajoutée${report.itemsAdded > 1 ? "s" : ""}.` : "";
+  const replaced = report.replaced ? ` ${report.replaced} valeur${report.replaced > 1 ? "s" : ""} de la page remplacée${report.replaced > 1 ? "s" : ""} par ton profil.` : "";
   const kept = report.skipped ? ` ${report.skipped} déjà rempli${report.skipped > 1 ? "s" : ""}, laissé${report.skipped > 1 ? "s" : ""} tel${report.skipped > 1 ? "s" : ""} quel${report.skipped > 1 ? "s" : ""}.` : "";
   // Many unrecognised or doubtful fields: suggest saving the page so its structure can be analysed.
   $("hint").hidden = !(report.total >= 4 && (report.unknown + report.review) / report.total > 0.4);
@@ -33,7 +36,7 @@ function showReport(report) {
     : " Zone du poste inconnue : choisis-la pour les questions de visa.";
   const ignored = report.ignored ? ` ${report.ignored} facultatif${report.ignored > 1 ? "s" : ""} ignoré${report.ignored > 1 ? "s" : ""}.` : "";
   const blocking = report.unknown ? ` ${report.unknown} obligatoire${report.unknown > 1 ? "s" : ""} à compléter.` : "";
-  $("step").textContent = report.total ? `${report.total} champs analysés.${blocking}${kept}${ignored}${zone}` : `Aucun champ à remplir sur cette page.${kept}${ignored}`;
+  $("step").textContent = report.total ? `${report.total} champs analysés.${blocking}${blocks}${items}${replaced}${kept}${ignored}${zone}` : `Aucun champ à remplir sur cette page.${kept}${ignored}`;
 }
 
 async function send(type, extra = {}) {

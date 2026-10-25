@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Combobox</title></head>
+<body>
+  <!-- ARIA combobox like Oracle Candidate Experience's "Country code": filters on input, selects on click. -->
+  <h2>Contact information</h2>
+  <form>
+    <label for="cc">Phone Number</label><span id="cc-label">Country code</span>
+    <input id="cc" type="text" role="combobox" aria-controls="cc-list" aria-labelledby="cc-label" value="+41">
+    <div role="grid" id="cc-list"></div>
+    <label for="link1">Link 1</label><input id="link1" type="url">
+    <div class="input-row"><label class="input-row__label input-row__label--required">Quelle a été l'origine de votre candidature ? Source :</label>
+      <ul role="radiogroup" aria-label="Quelle a été l'origine de votre candidature ? Source :">
+        <li><button type="button" role="radio" aria-checked="false">Salon de l'emploi</button></li>
+        <li><button type="button" role="radio" aria-checked="false">Cooptation, recommandation</button></li>
+        <li><button type="button" role="radio" aria-checked="false">Site recrutement du Groupe</button></li>
+      </ul></div>
+    <h3>Education</h3>
+    <div data-automation-id="formField-school"><label for="school">School or University</label>
+      <div data-automation-id="multiSelectContainer"><input id="school" data-uxi-widget-type="selectinput" placeholder="Search"><div id="selected"></div></div>
+      <div role="listbox" id="results"></div></div>
+  </form>
+  <script>
+    // Workday prompt: searches only on Enter, selects on click.
+    const schools = ["École Alpha d'Electronique ECE Paris", "École Alpha Paris", "Alpha Lyon"];
+    const school = document.getElementById("school");
+    school.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      const q = school.value.toLowerCase();
+      const results = document.getElementById("results");
+      results.innerHTML = schools.filter((s) => s.toLowerCase().includes(q)).map((s) => `<div role="option">${s}</div>`).join("");
+      for (const o of results.children) o.addEventListener("click", () => {
+        document.getElementById("selected").innerHTML = `<div data-automation-id="selectedItem">${o.textContent}</div>`;
+        school.value = ""; results.innerHTML = "";
+      });
+    });
+    for (const b of document.querySelectorAll('[role="radio"]')) b.addEventListener("click", () => {
+      for (const o of b.closest('[role="radiogroup"]').querySelectorAll('[role="radio"]')) o.setAttribute("aria-checked", String(o === b));
+    });
+    const codes = ["+41 (Switzerland)", "+233 (Ghana)", "+33 (France)", "+34 (Spain)"];
+    const input = document.getElementById("cc");
+    const list = document.getElementById("cc-list");
+    input.addEventListener("input", () => {
+      const q = input.value.toLowerCase();
+      list.innerHTML = codes.filter((c) => c.toLowerCase().includes(q)).map((c) => `<div role="gridcell">${c}</div>`).join("");
+      for (const cell of list.children) cell.addEventListener("click", () => { input.value = cell.textContent.split(" ")[0]; input.dataset.chosen = cell.textContent; list.innerHTML = ""; });
+    });
+  </script>
+</body>
+</html>

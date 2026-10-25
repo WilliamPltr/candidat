@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadPage, profile } from "./helpers.js";
 
-test("fillPage fills matched fields, keeps existing values, never submits, and clears marks", async () => {
+test("fillPage fills matched fields, replaces values that differ from the profile, never submits, and clears marks", async () => {
   const win = loadPage("simple-form.html");
   let submitted = false;
   win.document.getElementById("application").addEventListener("submit", () => { submitted = true; });
@@ -21,12 +21,12 @@ test("fillPage fills matched fields, keeps existing values, never submits, and c
   assert.equal($("country").value, "fr");
   assert.equal($("nat").value, "fr");
   assert.equal(win.document.querySelector('input[name="euauth"][value="y"]').checked, true);
-  assert.equal($("city").value, "Lyon", "existing value is kept");
+  assert.equal($("city").value, "Paris", "a page value that differs from the profile is replaced");
   assert.equal($("desk").value, "");
   assert.equal(submitted, false);
   assert.equal(clicks, 0);
 
-  assert.equal(report.skipped, 1); // city (already filled)
+  assert.equal(report.replaced, 1); // city: Lyon -> Paris
   assert.ok(report.filled >= 10);
   assert.equal(report.unknown, 1, "only the required badge number is left to complete");
   assert.ok(report.ignored >= 2, "optional unknown fields are ignored");
@@ -64,4 +64,31 @@ test("the stored CV is put into the file input", async () => {
   assert.equal(fillFile(input, doc), true);
   assert.equal(input.files[0].name, "CV_Test.pdf");
   assert.equal(await input.files[0].text(), "%PDF-1.4 test");
+});
+
+test("leaving a field while the page has no focus still sends focusout (Workday saves on blur)", async () => {
+  const { loadHtml } = await import("./helpers.js");
+  const win = loadHtml('<label for="n">Family Name</label><input id="n">');
+  const { typeText } = await import("../src/content/fill.js");
+  const input = win.document.getElementById("n");
+  let saved = null;
+  input.addEventListener("focusout", () => { saved = input.value; });
+  win.document.hasFocus = () => false; // the extension's popup has the focus
+  await typeText(input, "Martin");
+  assert.equal(saved, "Martin");
+});
+
+test("a box the page redraws unticked after the fill is ticked again by the watch", async () => {
+  const { loadHtml } = await import("./helpers.js");
+  const win = loadHtml(`<fieldset><legend>Select the business groups you are most interested in applying to</legend>
+    <div id="rows"><input type="checkbox" id="g1"><label for="g1">Credit</label><input type="checkbox" id="g2"><label for="g2">Finance</label></div></fieldset>`);
+  const { fillPage, guardDone } = await import("../src/content/index.js");
+  win.document.title = "Global Fund Finance Summer Analyst";
+  await fillPage({ profile: {} });
+  assert.equal(win.document.getElementById("g2").checked, true);
+  // The page redraws its list from a state that missed the tick.
+  win.document.getElementById("rows").innerHTML = '<input type="checkbox" id="g1"><label for="g1">Credit</label><input type="checkbox" id="g2"><label for="g2">Finance</label>';
+  await guardDone();
+  assert.equal(win.document.getElementById("g2").checked, true, "ticked again on the redrawn box");
+  assert.equal(win.document.getElementById("g1").checked, false);
 });

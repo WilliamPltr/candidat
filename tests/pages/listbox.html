@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Listbox button</title></head>
+<body>
+  <!-- Workday "How Did You Hear About Us?": a button opening a list, a category opening a sub-list. -->
+  <h2>My Information</h2>
+  <div data-automation-id="formField-source">
+    <label for="source--source"><span>How Did You Hear About Us?<abbr aria-hidden="true">*</abbr></span></label>
+    <button aria-haspopup="listbox" type="button" id="source--source" name="source">Select One</button>
+  </div>
+  <div data-automation-id="formField-phoneType">
+    <label for="phoneType"><span>Phone Device Type</span></label>
+    <button aria-haspopup="listbox" type="button" id="phoneType">Mobile</button>
+  </div>
+  <div id="portal"></div>
+  <script>
+    const tree = { "Career Fair": null, "Employee Referral": null, "Job Board": ["Indeed", "LinkedIn"], "Website": ["Blackstone Careers Website", "Other website"] };
+    const button = document.getElementById("source--source");
+    const portal = document.getElementById("portal");
+    const show = (items) => {
+      portal.innerHTML = `<ul role="listbox">${items.map((t) => `<li role="option">${t}</li>`).join("")}</ul>`;
+      for (const li of portal.querySelectorAll("li")) li.addEventListener("click", () => {
+        const sub = tree[li.textContent];
+        if (Array.isArray(sub)) return show(sub);
+        button.textContent = li.textContent;
+        portal.innerHTML = "";
+      });
+    };
+    button.addEventListener("click", () => show(Object.keys(tree)));
+  </script>
+</body>
+</html>

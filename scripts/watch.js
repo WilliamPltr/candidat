@@ -86,13 +86,15 @@ createServer(async (req, res) => {
   let body = "";
   for await (const chunk of req) body += chunk;
   try {
-    const { command, expression, url } = JSON.parse(body || "{}");
+    const { command, expression, url, sandbox } = JSON.parse(body || "{}");
     const { contexts } = await send("browsingContext.getTree", {});
     if (command === "tabs") return res.end(JSON.stringify(contexts.map((c) => `${c.context}  ${c.url}`)));
     const tabs = contexts.filter((c) => /^https?:/.test(c.url));
     const tab = url ? tabs.find((c) => c.url.includes(url)) : tabs[tabs.length - 1];
     if (!tab) throw new Error("Aucun onglet correspondant.");
-    const r = await send("script.evaluate", { expression, target: { context: tab.context }, awaitPromise: true, resultOwnership: "none" });
+    // `sandbox`: an isolated realm seeing the page through Xray wrappers, like a content script.
+    const target = { context: tab.context, ...(sandbox ? { sandbox } : {}) };
+    const r = await send("script.evaluate", { expression, target, awaitPromise: true, resultOwnership: "none" });
     res.end(JSON.stringify(r.type === "exception" ? { exception: r.exceptionDetails.text } : { result: plain(r.result) }));
   } catch (err) {
     res.statusCode = 500;

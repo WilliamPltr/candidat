@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>My Experience</title></head>
+<body>
+  <!-- Workday "My Experience": blocks added in place by "Add", no form element, no save button. -->
+  <h2>My Experience</h2>
+  <div role="group" aria-labelledby="we"><h4 id="we">Work Experience</h4><div id="blocks"></div><button data-automation-id="add-button" id="add">Add</button></div>
+  <div role="group" aria-labelledby="ed"><h4 id="ed">Education</h4>
+    <div id="edu"><h5>Education 1</h5><label for="s1">School or University</label><input id="s1"><label for="f1">Field of Study</label><input id="f1"></div>
+    <button data-automation-id="add-button" id="add-edu">Add Another</button></div>
+  <div role="group" aria-labelledby="ws"><h4 id="ws">Websites</h4><div id="sites"></div><button data-automation-id="add-button" id="add-site">Add</button></div>
+  <script>
+    let n = 0;
+    window.siteClicks = 0;
+    let sites = 0;
+    document.getElementById("add-site").addEventListener("click", () => {
+      window.siteClicks++; sites++;
+      document.getElementById("sites").insertAdjacentHTML("beforeend", `<h5>Website ${sites}</h5><label for="u${sites}">URL</label><input id="u${sites}">`);
+    });
+    document.getElementById("add-edu").addEventListener("click", () => {
+      document.getElementById("edu").insertAdjacentHTML("beforeend", `<h5>Education 2</h5><label for="s2">School or University</label><input id="s2"><label for="f2">Field of Study</label><input id="f2">`);
+    });
+    document.getElementById("add").addEventListener("click", () => {
+      n++;
+      const block = document.createElement("div");
+      block.innerHTML = `<h5>Work Experience ${n}</h5>
+        <label for="t${n}">Job Title</label><input id="t${n}">
+        <label for="c${n}">Company</label><input id="c${n}">
+        <label for="l${n}">Location</label><input id="l${n}">
+        <input type="checkbox" name="currentlyWorkHere" id="cur${n}"><label for="cur${n}">I currently work here</label>
+        <label for="d${n}">Role Description</label><textarea id="d${n}"></textarea>`;
+      document.getElementById("blocks").append(block);
+      document.getElementById("add").textContent = "Add Another";
+    });
+  </script>
+</body>
+</html>

@@ -63,9 +63,20 @@ test("plan: simple fields, selects, radios, dates", () => {
   assert.equal(p.gh.value, "https://github.com/alex");
 });
 
-test("plan: already filled, unknown and file fields", () => {
+test("plan: already filled, unknown and file fields", async () => {
   const p = planById();
-  assert.equal(p.city.status, "skip");
+  assert.equal(p.city.status, "filled");
+  assert.equal(p.city.note, "replaced", "Lyon on the page, Paris in the profile");
+  const { planFill } = await import("../src/content/match.js");
+  const field = (label, kind, currentValue, options = null) => ({ fieldId: label, label, kind, options, optionEls: [], required: true, section: null, currentValue });
+  const [phone, country, guess] = planFill([
+    field("Phone number", "tel", "+33 6 00 00 00 00"),
+    field("Country", "select", "France", ["Spain", "France"]),
+    field("Current location", "text", "Lyon, France"),
+  ], { identity: { phone: "0600000000" }, address: { country: "France", city: "Paris" } });
+  assert.equal(phone.status, "skip", "same number, other format");
+  assert.equal(country.status, "skip", "same option");
+  assert.equal(guess.status, "skip", "a guessed answer never replaces the page's value");
   assert.equal(p.desk.status, "unknown");
   assert.equal(p.why.status, "unknown");
   assert.equal(p.resume.status, "unknown", "a file field without a CV label is left to the user");
@@ -181,4 +192,14 @@ test("self-identification: gender, ethnicity preference order, military", async 
   assert.equal(pick(4), "No military service");
   assert.equal(pick(5), "Heterosexual or straight");
   assert.equal(pick(6), "No, I do not have a disability");
+});
+
+test("a field showing the right value but flagged invalid by the page is typed again", async () => {
+  const { planFill } = await import("../src/content/match.js");
+  const field = (invalid) => ({ fieldId: "f", label: "Given Name(s)", kind: "text", options: null, optionEls: [], required: true, section: null, currentValue: "Alex", invalid });
+  const p = { identity: { firstName: "Alex" } };
+  assert.equal(planFill([field(false)], p)[0].status, "skip");
+  const again = planFill([field(true)], p)[0];
+  assert.equal(again.status, "filled");
+  assert.equal(again.note, "retyped");
 });

@@ -11,8 +11,11 @@ const PHONE_NOT = new RegExp(`${SECONDARY.source}|\\b(device|type|extension|ext)
 // Yes/no questions that merely mention a topic ("Have you started college?").
 const QUESTION = /^(have|do|does|did|are|is|were|will|would|can) /;
 const WORK = /experience|employment|work history|emploi|professional/;
+const CODE = /\b(computer|programming|coding|software) (languages?|skills)\b|\blangages? (informatiques?|de programmation)\b/;
 
-const CHOICE = ["select", "radio"];
+const CHOICE = ["select", "radio", "listbox"];
+// A follow-up asking for details of the answer above: free text, never the yes/no itself.
+const DETAILS = /^(if (yes|so|applicable)|please (outline|list|provide|describe|explain|detail|specify)|details?\b|si oui|precisez|veuillez (preciser|detailler))/;
 
 export const RULES = [
   // Declarations (yes/no choices only), first: their wording overlaps with other rules. Answered "No" by default through the profile (no relative or contact anywhere,
@@ -20,19 +23,28 @@ export const RULES = [
   { kinds: CHOICE, key: "answers.governmentOfficialFollowUp", patterns: [/^(in a capacity as|on the basis of (employment|being))( as)? (a |an )?(government|public) official/] },
   { kinds: CHOICE, key: "answers.holdsUsStudentVisa", patterns: [/\boptional practical training\b/, /\b(opt|cpt|f 1|j 1)\b.*\b(hold|have|pending|status|stem)\b/, /\b(hold|have|pending)\b.*\b(opt|cpt|f 1|j 1)\b/] },
   { kinds: CHOICE, key: "answers.registeredRepresentative", patterns: [/\bregistered representative\b/, /\bfinra\b/, /\bseries (7|63|79)\b/] },
-  { kinds: CHOICE, key: "answers.knowsSomeoneAtCompany", patterns: [/\b(immediate family|close associate|family member|relative|familial relationship|related to)\b/, /\b(referred|recommended)\b.*\bby\b/, /\bknow (anyone|someone|any employee)\b/, /\bconnaissez vous (quelqu un|un collaborateur)\b/, /\blien de parente\b/, /\bcoopt/] },
-  { kinds: CHOICE, key: "answers.governmentOfficial", patterns: [/\b(government|public) official\b/, /\bpolitically exposed\b/, /\bpep\b/, /\bagent public\b/, /\bpersonne politiquement exposee\b/] },
+  { kinds: CHOICE, key: "answers.knowsSomeoneAtCompany", patterns: [/\b(immediate family|close associate|family members?|relatives?|familial relationship|related to|members? of your household)\b/, /\b(referred|recommended)\b.*\bby\b/, /\bknow (anyone|someone|any employee)\b/, /\bconnections? (to|with) (anyone|someone|any)\b/, /\bpersonal relationship\b/, /\b(spouse|sibling|parent|child|household)\b.*\b(employee|officer|director|trustee|business relationship|interest or investment)\b/, /\brelationship with (a |an |any )?(current )?(employee|staff|member of staff|worker)/, /\bconnaissez vous (quelqu un|un collaborateur)\b/, /\blien de parente\b/, /\bcoopt/] },
+  { kinds: CHOICE, key: "answers.governmentOfficial", patterns: [/\b(government|public) official\b/, /\bpolitically exposed\b/, /\bposition (with|in|at) (a |an |any )?(government|regulatory|public)\b/, /\bpep\b/, /\bagent public\b/, /\bpersonne politiquement exposee\b/] },
   { kinds: CHOICE, key: "answers.studyingAdditionalDegree", patterns: [/\b(studying|pursuing|enrolled) (for |in )?(an |a )?(additional|another|second) (degree|qualification)\b/, /\bpreparez vous un autre diplome\b/] },
-  { kinds: CHOICE, key: "answers.previousUniversityEducation", patterns: [/\bprevious (university|college|higher) education\b/, /\bother (university|college) (education|studies|degrees?)\b/, /\bformations? (universitaires? )?precedentes?\b/] },
-  { kinds: CHOICE, key: "answers.previouslyEmployedHere", patterns: [/\b(previously|ever|already) (been )?(employed|worked|interned) (by|for|at|with)\b/, /\bformer (employee|intern) of\b/, /\bdeja (travaille|ete employe) (chez|pour|par)\b/] },
+  { kinds: CHOICE, key: "answers.previousUniversityEducation", patterns: [/\bprevious (university|college|higher) education\b/, /\bother (university|college) (education|studies|degrees?)\b/, /\b(include|add) (any )?(previous|other|additional|further) (universit|degree|school|stud)/, /\bformations? (universitaires? )?precedentes?\b/] },
+  { kinds: CHOICE, key: "answers.attendedCompanyEvent", patterns: [/\b(attended|participated in|been to)\b.*\b(events?|webinars?|insight days?|open days?|presentations?|workshops?|fairs?|forums?)\b/, /\b(participe|assiste) a\b.*\b(evenements?|forums?|salons?|webinaires?|presentations?)\b/] },
+  { kinds: CHOICE, key: "experience.any", patterns: [/\b(do you have|have you had) (any )?(previous |prior |relevant )?(employment|work|professional) experience\b/, /\bavez vous (deja )?(une |de l )?experience professionnelle\b/] },
+  { kinds: CHOICE, key: "answers.politicalContributions", patterns: [/\bpolitical contributions?\b/, /\b(donated|contributed|volunteer work)\b.*\b(political|campaign|candidate)\b/] },
+  { kinds: CHOICE, key: "answers.standardizedTests", patterns: [/\b(taken|take|sat for)\b.*\b(sat|act|gmat|gre)\b/, /\bstandardi[sz]ed tests?\b/] },
+  { kinds: CHOICE, key: "answers.outsideBusinessActivities", patterns: [/\boutside business activit/, /\b(board affiliations?|consulting engagements?)\b/, /\bactivites? (professionnelles? )?exterieures?\b/] },
+  { kinds: CHOICE, key: "education[0].inProgress", patterns: [/\bare you (currently )?(an? )?(undergraduate|graduate|master'?s?|bachelor'?s?|university|college|degree)\b.*\bstudent\b/, /\bare you (currently )?(a )?(student|enrolled)\b/, /\betes vous (actuellement )?etudiant\b/] },
+  { kinds: CHOICE, key: "answers.considersMasters", patterns: [/\b(considering|planning|intend\w*|plan) (to )?(taking|take|do|doing|pursue|pursuing|study|studying)? ?(a |an )?(master|msc|mba|postgraduate)/, /\benvisagez vous (de faire )?un master\b/] },
+  { kinds: CHOICE, key: "answers.previouslyApplied", patterns: [/\b(previously|ever|already) (been )?(applied|interviewed)\b/, /\bdeja (postule|candidate|passe un entretien)\b/] },
+  { kinds: CHOICE, key: "answers.previouslyEmployedHere", patterns: [/\b(previously|ever|already|currently|presently) (been )?(employed|worked|working|interned) (by|for|at|with)\b/, /\bformer (employee|intern) of\b/, /\bdeja (travaille|ete employe) (chez|pour|par)\b/] },
 
   // Identity
   { key: "identity.phoneCountryCode", not: SECONDARY, patterns: [/\bphone country code\b/, /\bcountry phone code\b/, /\bphone code\b/, /\bcountry code\b/, /\bdialing code\b/, /\bdial code\b/, /\bcalling code\b/, /\bindicatif\b/, /\bcode pays\b/] },
-  { key: "identity.middleName", patterns: [/\bmiddle name\b/, /\bsecond prenom\b/, /\bautres? prenoms?\b/] },
+  { key: "identity.middleName", patterns: [/\bmiddle name\b/, /\b(second|deuxieme|2e) prenom\b/, /\bautres? prenoms?\b/] },
   { key: "answers.namePronunciation", patterns: [/\bpronounc/, /\bprononc/] },
   { key: "identity.firstName", patterns: [/\bpreferred (first )?name\b/, /\bfirst name\b/, /\bgiven name/, /\bforename\b/, /\bprenom\b/, /^first$/] },
   { key: "identity.lastName", patterns: [/\blast name\b/, /\bsurname\b/, /\bfamily name\b/, /\bnom de famille\b/, /^nom$/, /^last$/] },
   { key: "identity.fullName", patterns: [/^(your |candidate )?(full |legal )?name$/, /\bfull name\b/, /\bnom complet\b/, /\bnom et prenom\b/, /\bprenom et nom\b/] },
+  { key: "identity.schoolEmail", kinds: ["text", "email", "textarea"], patterns: [/\b(university|school|student|academic|college|campus|ecole|etudiant|universitaire)\b.*\b(e ?mail|courriel|adresse mail)\b/, /\b(e ?mail|courriel)\b.*\b(universit\w*|scolaire|etudiant|ecole)\b/] },
   { key: "identity.email", not: SECONDARY, patterns: [/\be ?mail\b/, /\bcourriel\b/, /\badresse mail\b/, /^mail$/] },
   { key: "identity.phone", not: PHONE_NOT, patterns: [/\bphone\b/, /\btelephone\b/, /^mobile$/, /\bmobile (phone|number)\b/, /\bportable\b/, /\bcell\b/, /^tel$/, /\bnumero de tel/] },
   { key: "identity.dateOfBirth", patterns: [/\bdate of birth\b/, /\bbirth ?date\b/, /\bbirthday\b/, /\bdate de naissance\b/, /^dob$/] },
@@ -46,7 +58,16 @@ export const RULES = [
   { key: "diversity.ethnicityPreferences", patterns: [/\b(race|ethnicity|ethnic (origin|background|group)|origine ethnique|appartenance ethnique)\b/] },
   { key: "diversity.militaryService", kinds: CHOICE, patterns: [/\bmilitary\b/, /\bveteran\b/, /\barmed forces\b/, /\bservice militaire\b/] },
   { key: "diversity.disability", kinds: CHOICE, patterns: [/\bdisabilit/, /\bhandicap/] },
-  { key: "identity.gender", patterns: [/^gender\b/, /^genre\b/, /^sexe\b/, /^sex$/] },
+  { key: "identity.gender", kinds: ["select", "radio", "text", "combobox"], patterns: [/^gender\b/, /^genre\b/, /^sexe\b/, /^sex$/,
+    /\b(select|indicate|state|what is) (your )?(gender|sex)\b/, /\b(your|votre) (gender|sexe|genre)\b/] },
+
+  // Where the studies take place: before the address rules, which would take "City / Town of Current University".
+  { key: "education[0].country", kinds: ["select", "text", "combobox"], patterns: [/\b(location|country|place) of (study|studies)\b/, /\bstudy (location|country)\b/, /\bpays (des|d) etudes\b/] },
+  { key: "education[0].city", patterns: [/\b(city|town|ville)\b.*\b(university|school|college|campus|study|studies|institution|ecole|universite|etudes)\b/] },
+
+  // Where and what of an experience block: before the address rules, which would take its "Location".
+  { key: "experience[0].location", section: WORK, kinds: ["text", "combobox"], patterns: [/^(location|lieu|ville|city|place)$/, /^(job|work|role) location\b/] },
+  { key: "experience[0].description", section: WORK, kinds: ["textarea", "text"], patterns: [/\b(role|job|position) description\b/, /^description$/, /\bresponsibilities\b/, /\bmissions?\b/, /\bdescription (du|de la|des) (poste|mission)s?\b/] },
 
   // Address
   { key: "address.location", kinds: ["text", "combobox"], patterns: [/^(current )?location\b/, /\bcurrent (city|residence)\b/, /\blieu de residence\b/, /\bou habitez vous\b/] },
@@ -58,35 +79,66 @@ export const RULES = [
 
   // Links
   { key: "links.linkedin", patterns: [/\blinkedin\b/] },
+  { key: "links.nth", kinds: ["text", "combobox"], patterns: [/^(link|lien|url|web link|profile link)s?( \d+)?$/] },
   { key: "links.github", patterns: [/\bgithub\b/] },
-  { key: "links.website", patterns: [/\bwebsite\b/, /\bsite web\b/, /\bportfolio\b/, /\bpersonal (site|page)\b/] },
+  { key: "links.website", kinds: ["text", "combobox"], patterns: [/\bwebsite\b/, /\bsite web\b/, /\bportfolio\b/, /\bpersonal (site|page)\b/] },
+
+  // Secondary education (the baccalauréat entry of the profile, see match.js)
+  { key: "secondary.system", kinds: CHOICE, patterns: [/\b(pre university|secondary|high school)\b.*\b(system|curriculum|qualification type)\b/, /\bsysteme (educatif|scolaire)\b/] },
+  { key: "secondary.track", kinds: CHOICE, patterns: [/\bbaccalaureat (taken|track|stream|series|serie|type)\b/, /\bserie du (bac|baccalaureat)\b/] },
+  { key: "secondary.result", kinds: CHOICE, patterns: [/\b(baccalaureat|bac|high school|secondary)\b.*\b(result|grade|score|mention)\b/] },
 
   // Education (first entry of the profile = current studies)
-  { key: "education[0].country", kinds: ["select", "text", "combobox"], patterns: [/\b(location|country|place) of (study|studies)\b/, /\bstudy (location|country)\b/, /\bpays (des|d) etudes\b/] },
+  // "Niveau de formation visé": the degree being prepared (Bachelor, Master 1...).
+  { key: "education[0].degree", kinds: CHOICE, patterns: [/\bniveau de (formation|diplome|etudes) (vise|prepare|en cours)\b/, /\b(diplome|formation) (prepare|vise|en cours)\b/, /\bdegree (being )?(pursued|prepared|sought)\b/] },
   { key: "education[0].studyLevel", kinds: CHOICE, patterns: [/\beducation level\b/, /\blevel of (education|study|studies)\b/, /\b(degree|study) level\b/, /\bniveau d etudes\b/, /\bhighest level\b/] },
+  { key: "education[0].graduated", kinds: CHOICE, patterns: [/\bhave you (already )?graduated\b/, /\bare you (a )?graduate\b/, /\betes vous (deja )?diplome\b/] },
   { key: "education[0].degreeStatus", kinds: CHOICE, patterns: [/\bdegree (expected|obtained)\b/, /\b(expected|obtained) (or )?(expected|obtained)\b/, /\bdiplome (obtenu|en cours)\b/] },
-  { key: "education[0].expectedGraduation", patterns: [/\bexpected graduation\b/, /\bgraduation (date|year|month)\b/, /\b(date|year|month) of graduation\b/, /\bdate de diplome\b/, /\bannee de diplome\b/, /\bdate de fin d etudes\b/] },
+  { key: "education[0].expectedGraduation", patterns: [/\bexpected graduation\b/, /^graduation$/, /\bgraduation (date|year|month)\b/, /\b(date|year|month) of graduation\b/, /\bdate de diplome\b/, /\bannee de diplome\b/, /\bdate de fin d etudes\b/] },
   { key: "answers.startedUniversity", patterns: [/\bhave you (started|begun|commenced) (college|university|higher education)/, /\b(started|begun) (college|university)\b/, /\bavez vous commence (vos etudes|l universite)/] },
   { key: "education[0].school", not: QUESTION, patterns: [/\bschool\b/, /\buniversity\b/, /\bcollege\b/, /\becole\b/, /\buniversite\b/, /\binstitution\b/, /\betablissement\b/] },
   { key: "education[0].degree", patterns: [/^degree\b/, /\bdegree (type|level|title)\b/, /^diplome\b/, /\bqualification\b/] },
   { key: "education[0].field", patterns: [/\bfield of study\b/, /\bmajor\b/, /\bdiscipline\b/, /\bspecialite\b/, /\bfiliere\b/, /\barea of study\b/, /\bcourse of study\b/, /\bsubject\b/] },
-  { key: "education[0].gpa", patterns: [/\bgpa\b/, /\bgrade point\b/, /\bmoyenne\b/] },
+  { key: "education[0].gpaScaleMax", patterns: [/\bscale out of\b/, /\b(gpa|grade) (scale )?maximum\b/] },
+  { key: "education[0].gpaScale", kinds: CHOICE, patterns: [/\b(result|grade|grading|gpa|score|marking) (scale|system|type)\b/, /\bechelle de notation\b/] },
+  { key: "education[0].gpa", patterns: [/\bgpa\b/, /\bgrade point\b/, /\bmoyenne\b/, /\bresult score\b/] },
   { key: "education[0].startDate", section: EDU, patterns: [/^(start|from|begin(ning)?|debut)( date| year| month)?$/, /\b(start|begin(ning)?) date\b/, /\bdate de debut\b/, /\bannee de debut\b/] },
-  { key: "education[0].endDate", section: EDU, patterns: [/^(end|to|until|fin)( date| year| month)?$/, /\bend date\b/, /\bdate de fin\b/, /\bgraduat/, /\bannee de fin\b/] },
+  { key: "education[0].endDate", section: EDU, patterns: [/^(end|to|until|fin)( date| year| month)?$/, /^(to|until|end)\b.*\b(actual|expected)\b/, /\bend date\b/, /\bdate de fin\b/, /\bgraduat/, /\bannee de fin\b/] },
 
   // Work experience (first entry of the profile)
-  { key: "experience[0].company", patterns: [/^current (company|employer)\b/] },
-  { key: "experience[0].company", section: WORK, patterns: [/\bcompany\b/, /\bemployer\b/, /\bentreprise\b/, /\bsociete\b/] },
+  // "Current company" is the current position, whatever the order of the blocks (see match.js).
+  { key: "experience.current.company", patterns: [/^current (company|employer)\b/, /\b(who|what) is your current (company|employer)\b/, /\bname of your current (company|employer)\b/] },
+  // Questions about each block ("Is this your current employer?") come before the employer name,
+  // which only takes labels that are not questions.
+  { key: "experience[0].current", kinds: ["checkbox"], patterns: [/\bi (currently|still) work here\b/, /\bcurrent(ly)? (work|working|employed) here\b/, /\bcurrent (job|position|role|employer)\b/, /\bposte actuel\b/, /\bj y travaille (encore|actuellement)\b/] },
+  { key: "experience[0].current", section: WORK, kinds: CHOICE, patterns: [/\b(is|was) this (your )?current (employer|company|job|position|role)\b/, /\bdo you (still|currently) work (here|there)\b/, /\bposte actuel\b/] },
+  { key: "answers.canContactEmployer", kinds: CHOICE, patterns: [/\b(can|may) we (contact|approach|reach) (this|your|the) (employer|company|manager|referee)/, /\bpouvons nous contacter\b/] },
+  // "Employer type other": the free-text detail shown after choosing "Other" in the type list.
+  { key: "experience[0].typeOther", section: WORK, kinds: ["text", "textarea"], patterns: [/\b(employer|employment|contract|job|position) type\b.*\bother\b/, /\bother\b.*\b(employment|contract|job) type\b/] },
+  { key: "experience[0].type", section: WORK, kinds: CHOICE, patterns: [/\b(employment|contract|job|position) type\b/, /\btype of (employment|contract|position|role)\b/, /\btype de (contrat|poste)\b/] },
+  { key: "experience[0].industry", section: WORK, patterns: [/\bindustry\b/, /\bsector\b/, /\bsecteur\b/] },
+  { key: "experience[0].reasonForLeaving", section: WORK, patterns: [/\breason (for|of) leaving\b/, /\bwhy (did|do) you (leave|want to leave)\b/, /\bmotif (de|du) depart\b/] },
+  { key: "experience[0].company", section: WORK, not: QUESTION, patterns: [/\bcompany\b/, /\bemployer\b/, /\bentreprise\b/, /\bsociete\b/] },
   { key: "experience[0].title", section: WORK, patterns: [/\bjob title\b/, /^title$/, /^position\b/, /^poste\b/, /\bintitule du poste\b/] },
   { key: "experience[0].startDate", section: WORK, patterns: [/^(start|from|begin(ning)?|debut)( date| year| month)?$/, /\b(start|begin(ning)?) date\b/, /\bdate de debut\b/, /\bannee de debut\b/] },
   { key: "experience[0].endDate", section: WORK, patterns: [/^(end|to|until|fin)( date| year| month)?$/, /\bend date\b/, /\bdate de fin\b/, /\bannee de fin\b/] },
 
+  { key: "skills", patterns: [/^(skills|key skills|technical skills|competences|competences cles|competences techniques)$/, /\b(type to )?add (your )?skills\b/, /^(ajouter des )?competences$/] },
+
   { key: "identity.title", patterns: [/^(title|civilite|salutation|honorific|prefix)$/] },
+
+  // Programming languages ("Computer Languages" page: language + proficiency), before spoken languages.
+  { key: "programming[0].language", kinds: CHOICE, patterns: [/^(computer |programming )?languages?( \d+)?$/, /^(computer|programming) languages?\b/, /^langages? (informatiques?|de programmation)\b/] , section: CODE },
+  { key: "programming[0].level", kinds: CHOICE, section: CODE, patterns: [/\b(proficiency|level|niveau)\b/] },
+  { key: "programming[0].language", kinds: CHOICE, patterns: [/^(computer|programming) languages?( \d+)?$/, /^langages? (informatiques?|de programmation)( \d+)?$/] },
 
   // Repeated language blocks ("Language Instance 2", "Proficiency Instance 2"): match.js shifts the index.
   { key: "languages.count", patterns: [/\bnumber of languages\b/, /\bhow many languages\b/, /\bnombre de langues\b/] },
-  { key: "languages[0].language", kinds: ["select", "text", "combobox"], patterns: [/^(language|langue)( \d+)?$/] },
-  { key: "languages[0].level", kinds: ["select", "text", "combobox"], patterns: [/^(language )?(proficiency|level)( \d+)?$/, /^niveau( de langue)?( \d+)?$/] },
+  { key: "languages[0].language", kinds: ["select", "radio", "text", "combobox"], patterns: [/^(language|langue)s?( \d+)?$/] },
+  // "Please detail your spoken / written proficiency language skills": one level for both.
+  { key: "languages[0].level", kinds: ["select", "radio", "text", "combobox"], patterns: [/^(language )?(proficiency|level)( \d+)?$/, /^niveau( de langue)?( \d+)?$/,
+    /\b(spoken|written|oral|reading|speaking|writing|ecrit) (proficiency|level|skills?)\b/, /\blanguage (proficiency|level)\b/, /\bniveau (oral|ecrit)\b/,
+    /^(lu|ecrit|parle|lecture|ecriture|oral|expression orale|expression ecrite|comprehension (orale|ecrite)|reading|writing|speaking|read|written|spoken)$/] },
 
   // "Check all that apply" lists of languages (checkbox groups only).
   { key: "languages[*].language", kinds: ["checkboxes"], patterns: [/\blanguage/, /\blangue/] },
@@ -101,16 +153,21 @@ export const RULES = [
   { key: "answers.workAuthorizationUK", patterns: [/\b(uk|united kingdom|britain|great britain|royaume uni)\b.*\b(work|authori[sz]|right|eligib|travail|permis|citizen|citoyen)/, /\b(work|authori[sz]|right|eligib|travail|permis|citizen|citoyen).*\b(uk|united kingdom|britain|great britain|royaume uni)\b/] },
   { key: "answers.workAuthorizationSwitzerland", patterns: [/\b(switzerland|swiss|suisse)\b.*\b(work|authori[sz]|right|eligib|travail|permis|citizen|citoyen)/, /\b(work|authori[sz]|right|eligib|travail|permis|citizen|citoyen).*\b(switzerland|swiss|suisse)\b/] },
   { key: "answers.workAuthorizationUS", patterns: [/\b(usa|united states|america|etats unis)\b.*\b(work|authori[sz]|right|eligib|travail|permis|citizen|citoyen)/, /\b(work|authori[sz]|right|eligib|travail|permis|citizen|citoyen).*\b(usa|united states|america|etats unis)\b/] },
-  { key: "answers.requiresSponsorship", patterns: [/\bsponsorship\b/, /\bvisa\b/, /\bsponsor\b/] },
-  { key: "answers.workAuthorization", patterns: [/\b(legally )?authori[sz]ed to work\b/, /\bright to work\b/, /\beligible to work\b/, /\bwork (permit|authori[sz]ation)\b/, /\bautorise a travailler\b/, /\bautorisation de travail\b/] },
+  // Never the follow-up asking for details ("If yes, please outline the details of your current visa").
+  { key: "answers.requiresSponsorship", not: DETAILS, patterns: [/\bsponsorship\b/, /\bvisa\b/, /\bsponsor\b/] },
+  // "I affirm I will be able to provide documentation to evidence my legal authorization to work".
+  { key: "answers.workAuthorization", kinds: CHOICE, patterns: [/\b(provide|show) (the )?(documentation|documents|proof|evidence)\b.*\bauthori[sz]ation to work\b/] },
+  { key: "answers.workAuthorization", not: DETAILS, patterns: [/\b(legally )?authori[sz]ed to work\b/, /\bauthori[sz]ation to work\b/, /\bright to work\b/, /\beligible to work\b/, /\bwork (permit|authori[sz]ation)\b/, /\bautorise a travailler\b/, /\bautorisation de travail\b/] },
   { key: "answers.consentAiRecording", patterns: [/\bai notetaker/, /\b(record|transcrib)\w* (the |your |our )?(interview|call|conversation)/, /\benregistr\w* (de |des |l )?(entretien|appel)/] },
   // Any other consent: lone checkboxes ("I agree...", "has my consent to contact me") and yes/no questions.
-  { key: "answers.acceptConsents", patterns: [/\bconsent/, /\bi (agree|accept)\b/, /\bj accepte\b/, /\bje consens\b/, /\bprivacy (policy|notice|statement)\b/, /\bterms (and|&) conditions\b/, /\bpolitique de confidentialite\b/, /\bconditions generales\b/] },
-  { key: "answers.hasCampusAddress", patterns: [/\bcampus address\b/, /\b(term|school|university) address\b/, /\badresse (sur le |du )?campus\b/, /\blogement (sur le |du )?campus\b/] },
-  { key: "answers.availabilityStart", patterns: [/\bavailab/, /\bearliest start\b/, /\bstart date\b/, /\bdate de debut\b/, /\bdate de disponibilite\b/, /\bdisponibilite\b/, /\bdisponible\b/] },
+  // "Je suis d'accord pour partager mes données": International / National / this job only.
+  { key: "answers.dataSharing", kinds: CHOICE, patterns: [/\b(partager|partage|share|sharing)\b.*\b(donnees|data|profil|profile|information)\b/, /\b(donnees|data|profile|profil)\b.*\b(partag|shar|visibilit)/] },
+  { key: "answers.acceptConsents", patterns: [/\bconsent/, /\bi (agree|accept|understand|acknowledge)\b/, /\bje (comprends|reconnais)\b/, /\bj accepte\b/, /\bje consens\b/, /\bje (suis|reste) d accord\b/, /\bprivacy (policy|notice|statement)\b/, /\bterms (and|&) conditions\b/, /\bpolitique de confidentialite\b/, /\bconditions generales\b/] },
+  { key: "answers.hasCampusAddress", patterns: [/\bcampus address\b/, /\balternative address\b/, /\bterm time address\b/, /\b(college|student) address\b/, /\b(term|school|university) address\b/, /\badresse (sur le |du )?campus\b/, /\blogement (sur le |du )?campus\b/] },
+  { key: "answers.availabilityStart", patterns: [/\bavailab/, /\bearliest start\b/, /\bearliest (possible )?date\b.*\b(start|commence|begin|join)/, /\b(commence|begin|start) (employment|work|working)\b/, /\bwhen can you (start|join)\b/, /\bstart date\b/, /\bdate de debut\b/, /\bdate de disponibilite\b/, /\bdisponibilite\b/, /\bdisponible\b/] },
   { key: "answers.internshipDurationMonths", patterns: [/\binternship (duration|length)\b/, /\bduree du stage\b/, /\bduration of (the )?internship\b/, /\bduree\b.*\bstage\b/] },
   { key: "answers.willingToRelocate", patterns: [/\brelocat/, /\bmobilite geographique\b/, /\bmobile geographiquement\b/] },
-  { key: "answers.howDidYouHear", patterns: [/\bsecondary source\b/, /\bsub ?source\b/, /\bsource (detail|details|specifics)\b/, /\bwhat prompted you to apply\b/, /\b(primary )?source of (your )?application\b/, /\bhow did you (hear|find|learn)\b/, /\bwhere did you (hear|find)\b/, /\bcomment avez vous (entendu|connu|connaissance)\b/, /\breferral source\b/, /\bsource of (application|referral)\b/, /\bhow you heard\b/] },
+  { key: "answers.howDidYouHear", patterns: [/\bsecondary source\b/, /\bsub ?source\b/, /\bsource (detail|details|specifics)\b/, /\bwhat prompted you to apply\b/, /\b(primary )?source of (your )?application\b/, /\bhow did you (hear|find|learn)\b/, /\bwhere did you (hear|find)\b/, /\bcomment avez vous (entendu|connu|connaissance)\b/, /\breferral source\b/, /\bsource of (application|referral)\b/, /\bhow you heard\b/, /\borigine de (votre|la) candidature\b/, /\b(par )?quel (biais|canal)\b/] },
   { key: "answers.noticePeriod", patterns: [/\bnotice period\b/, /\bpreavis\b/] },
 ];
 

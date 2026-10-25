@@ -47,7 +47,10 @@
       "_note": "Le premier élément est la formation actuelle : c'est lui qui remplit les formulaires.",
       "school": "École Alpha & Beta Business School",
       "schoolShort": "École Alpha / Beta",
+      "schoolAliases": ["École Alpha", "Alpha Paris"],
+      "schoolExcludes": ["Lyon"],
       "jointSchool": "Beta Business School",
+      "jointSchoolAliases": ["Beta"],
       "degree": "Bachelor of Science",
       "degreePreferences": ["BSc Hons", "BSc"],
       "officialTitle": "Bachelor of Science in Data and Management",
@@ -72,6 +75,16 @@
       "inProgress": false,
       "city": "Madrid",
       "country": "Spain"
+    },
+    {
+      "school": "Lycée Exemple",
+      "degree": "Baccalauréat général",
+      "level": "Bac",
+      "series": "S",
+      "field": "Mathématiques, Physique-chimie",
+      "endDate": "2023-07",
+      "country": "France",
+      "gpa": "15/20"
     }
   ],
 
@@ -81,6 +94,9 @@
       "company": "Acme Bank",
       "title": "M&A Analyst Intern",
       "type": "Internship",
+      "industry": "Banking",
+      "priority": 1,
+      "reasonForLeaving": null,
       "startDate": "2025-06",
       "endDate": "2025-12",
       "current": false,
@@ -100,6 +116,11 @@
     { "language": "Spanish", "level": "Intermediate", "cefr": "B2" }
   ],
 
+  "programming": [
+    { "language": "Python", "level": "Advanced" },
+    { "language": "SQL", "level": "Intermediate" }
+  ],
+
   "skills": ["Python", "Excel", "SQL"],
 
   "answers": {
@@ -107,10 +128,12 @@
     "workAuthorizationUK": false,
     "workAuthorizationSwitzerland": true,
     "workAuthorizationUS": false,
+    "workAuthorizationOther": false,
     "requiresSponsorshipEU": false,
     "requiresSponsorshipUK": true,
     "requiresSponsorshipSwitzerland": false,
     "requiresSponsorshipUS": true,
+    "requiresSponsorshipOther": true,
     "availabilityStart": "2027-01",
     "internshipDurationMonths": 6,
     "willingToRelocate": true,
@@ -120,10 +143,14 @@
     "startedUniversity": true,
     "studyingAdditionalDegree": false,
     "previousUniversityEducation": false,
+    "considersMasters": null,
+    "canContactEmployer": true,
     "acceptConsents": null,
     "consentAiRecording": null,
     "knowsSomeoneAtCompany": false,
     "governmentOfficial": false,
+    "previouslyApplied": false,
+    "attendedCompanyEvent": false,
     "registeredRepresentative": false,
     "holdsUsStudentVisa": false,
     "namePronunciation": null

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Label patterns</title></head>
+<body>
+  <!-- Label layouts without <label for>, as handled by Bitwarden's autofill. -->
+  <h2>Personal details</h2>
+  <form>
+    <div>First name: <input type="text" name="f1"></div>
+    <dl><dt>Last name</dt><dd><input type="text" name="f2"></dd></dl>
+    <table>
+      <tr><th>Email</th><th>Phone</th></tr>
+      <tr><td><input type="text" name="f3"></td><td><input type="text" name="f4"></td></tr>
+    </table>
+    <table><tr><td>City</td><td><input type="text" name="f5"></td></tr></table>
+    <label for="f6">Postal code</label><input type="text" name="f6">
+    <div><input type="checkbox" name="f7"> I agree to the privacy policy</div>
+    <div><p>Website</p><input type="text" name="f8"></div>
+    <input type="text" name="f9">
+    <input type="text" data-automation-id="legalNameSection_middleName">
+    <div><p>Cover letter</p><div contenteditable="true" class="editor"><p><br></p></div></div>
+    <fieldset role="presentation"><legend id="share-label">Je suis d'accord pour partager mes données *</legend>
+      <div role="radiogroup" aria-labelledby="share-label"><input type="hidden" name="share" value="">
+        <div><input type="radio" name="share" value="1" id="s1"><label for="s1">International au sein du groupe</label></div>
+        <div><input type="radio" name="share" value="2" id="s2"><label for="s2">National</label></div>
+        <div><input type="radio" name="share" value="3" id="s3"><label for="s3">Uniquement pour le poste auquel je postule</label></div>
+      </div>
+    </fieldset>
+  </form>
+</body>
+</html>

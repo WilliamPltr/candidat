@@ -10,27 +10,29 @@ const REGIONAL = {
   "answers.workAuthorization": "answers.workAuthorization",
   "answers.requiresSponsorship": "answers.requiresSponsorship",
 };
-const REGIONS = ["EU", "UK", "Switzerland", "US"];
+const REGIONS = ["EU", "UK", "Switzerland", "US", "Other"];
 
 // Value for `key`; regional keys fall back on the job region, or on the answer shared by every region.
 // `inferred` is true when the job region was guessed from the page (the user must check it).
 const LEVELS = {
   // Portal levels -> accepted synonyms, best first. CEFR codes are used when the label is unusual.
-  native: ["native", "mother tongue", "langue maternelle", "bilingual", "c2"],
-  fluent: ["fluent", "advanced", "proficient", "courant", "full professional", "c1"],
+  native: ["native", "mother tongue", "langue maternelle", "natif", "bilingual", "bilingue", "c2"],
+  fluent: ["fluent", "advanced", "proficient", "courant", "avance", "full professional", "c1"],
   intermediate: ["intermediate", "conversational", "working", "professional working", "b2", "b1", "intermediaire"],
   beginner: ["beginner", "basic", "elementary", "notions", "debutant", "a2", "a1"],
 };
 
 // Option candidates for a language level. The CEFR code decides when present (B2 -> Intermediate
 // even if the profile's word is "Proficient"), then the profile's own word.
+// A native speaker takes the highest level a list offers when it has no "native" option.
+const withFallback = (family) => (family === LEVELS.native ? [...LEVELS.native, ...LEVELS.fluent] : family);
 function levelCandidates(level, cefr) {
   const code = isMissing(cefr) ? null : normalizeText(cefr);
   const byCefr = code ? Object.values(LEVELS).find((syn) => syn.includes(code)) : null;
-  if (byCefr) return byCefr;
+  if (byCefr) return withFallback(byCefr);
   const word = isMissing(level) ? null : normalizeText(level);
   const family = word ? Object.values(LEVELS).find((syn) => syn.includes(word)) : null;
-  return [...(word ? [word] : []), ...(family ?? [])];
+  return [...(word ? [word] : []), ...(family ? withFallback(family) : [])];
 }
 
 // Company named in "Have you previously been employed by <Company>?", compared with the experiences.
@@ -39,7 +41,9 @@ function previouslyEmployed(profile, label) {
   if (!m) return null;
   const company = normalizeText(m[1]).replace(/\b(group|groupe|sa|inc|plc|llc|ltd|cib|bank|banque|and|its|affiliates|subsidiaries)\b/g, "").trim();
   if (!company) return null;
-  const past = (getByKey(profile, "experience[*].company") ?? []).map((c) => normalizeText(c));
+  // "Are you currently employed by X?" only looks at the current positions.
+  const current = /\b(currently|presently)\b/i.test(label);
+  const past = (getByKey(profile, "experience") ?? []).filter((e) => !current || e.current).map((e) => normalizeText(e.company ?? ""));
   return past.some((c) => c && (c.includes(company) || company.includes(c.split(" ")[0])));
 }
 
@@ -66,11 +70,33 @@ const DEGREE_FORMS = [
   [/\bmaster\b/, ["Master", "MSc", "MA"]],
 ];
 // The candidate's own order comes first ("BEng Hons", "BEng", "BSc Hons", "BSc"), then the wordings.
+// School lists: the school's own name, then its other names, then (current studies) the partner
+// school of a joint degree when the school itself is not listed. Options holding an excluded word
+// ("Alpha Lyon" for AlphaPolytechnique) are never picked.
+const tagsOf = (v) => (Array.isArray(v) ? v : isMissing(v) ? [] : [v]).filter((x) => !isMissing(x)).map(String);
+function schoolChoice(profile, key) {
+  const m = /^(education\[(\d+)\])\.(school|jointSchool)$/.exec(key);
+  if (!m) return null;
+  const entry = getByKey(profile, m[1]) ?? {};
+  const joint = [...tagsOf(entry.jointSchool), ...tagsOf(entry.jointSchoolAliases)];
+  // "Alpha & Beta Business School": "Alpha" on its own too (the partner part comes later).
+  const parts = tagsOf(entry.school).flatMap((s) => s.split(/\s+(?:&|\/|\+|and|et)\s+/)).filter((s) => !joint.some((j) => normalizeText(j) === normalizeText(s)));
+  const own = [...tagsOf(entry.school), ...parts, ...tagsOf(entry.schoolAliases)];
+  // Each school is the other's fallback: fill.js never picks the same school for both blocks.
+  const candidates = m[3] === "jointSchool" ? [...joint, ...own] : [...own, ...(m[2] === "0" ? joint : [])];
+  return { candidates: [...new Set(candidates)], exclude: tagsOf(entry.schoolExcludes).map(normalizeText) };
+}
+export const excluded = (text, words) => (words ?? []).some((w) => w && new RegExp(`(^| )${w}( |$)`).test(normalizeText(text)));
+
 function degreeCandidates(profile, prefix) {
   const prefs = getByKey(profile, `${prefix}.degreePreferences`);
   const texts = ["degree", "officialTitle"].map((k) => getByKey(profile, `${prefix}.${k}`)).filter((v) => !isMissing(v));
   const forms = DEGREE_FORMS.filter(([re]) => texts.some((t) => re.test(normalizeText(t)))).flatMap(([, f]) => f);
-  return [...(Array.isArray(prefs) ? prefs : []), ...texts, ...forms];
+  // Lists of degree levels ("Bachelor", "Master 1", "Licence"): the family of the degree, last.
+  const family = texts.map(normalizeText).join(" ");
+  const levels = /\bbachelor|\bbsc\b|\bbeng\b|\bbba\b/.test(family) ? ["Bachelor", "Licence", "License"]
+    : /\bmaster|\bmsc\b|\bmba\b/.test(family) ? ["Master", "Master 2", "Mastère"] : [];
+  return [...(Array.isArray(prefs) ? prefs : []), ...texts, ...forms, ...levels];
 }
 
 // "4.0 / 4.0" -> "GPA 4.0 /4", "4.0". A grade on another scale (15/20) is not converted.
@@ -83,6 +109,47 @@ function gpaCandidates(raw, label) {
   if (asked && scale && scale !== asked) return [];
   const s = scale ?? asked ?? 4;
   return [`GPA ${x} /${s}`, `${x}/${s}`, `${x} / ${s}`, x];
+}
+
+// The scale of a grade: "4.0 / 4.0" -> GPA, "16/20" -> 0 to 20...
+function gpaScaleCandidates(gpa) {
+  const m = /\/\s*(\d+(?:[.,]\d+)?)/.exec(String(gpa ?? ""));
+  if (!m) return null;
+  const s = Number(m[1].replace(",", "."));
+  if (s === 4) return ["GPA", "Numeric scale out of 4", "out of 4", "4.0"];
+  if (s === 20) return ["0.0 to 20.0", "0 to 20", "out of 20", "/20"];
+  if (s === 10) return ["0.0 to 10.0", "0 to 10", "out of 10"];
+  if (s === 100) return ["0 - 100 score", "Percentage", "out of 100"];
+  if (s === 7) return ["Numeric scale out of 7", "out of 7"];
+  return [`out of ${s}`];
+}
+
+// Broad fields of study ("Most Relevant Field of Study": Economics, Math, Finance...) for a subject.
+const FIELD_FAMILIES = [
+  [/\b(data science|computer|informatique|software|artificial intelligence|machine learning|ia|ai)\b/, ["Computer Science/Tech", "Computer Science", "Technology", "Math", "Science"]],
+  [/\b(math\w*|statisti\w*|actuar\w*)\b/, ["Math", "Mathematics", "Science"]],
+  [/\b(finance|financial|banking)\b/, ["Finance", "Business/Management", "Economics"]],
+  [/\b(econom\w*|econometrics)\b/, ["Economics"]],
+  [/\b(management|business|marketing|commerce|gestion)\b/, ["Business/Management", "Business"]],
+  [/\b(engineering|ingenieur|ingenierie)\b/, ["Engineering"]],
+  [/\b(accounting|accountancy|comptabilite)\b/, ["Accountancy", "Accounting"]],
+];
+
+// One speciality of a double field: "Data Science & Finance" -> part 1 "Data Science", part 2 "Finance".
+function fieldPart(value, part) {
+  if (isMissing(value)) return null;
+  const parts = String(value).split(/\s*(?:&|\+|\/|,|\band\b|\bet\b)\s*/).filter(Boolean);
+  return part ? parts[part - 1] ?? null : value;
+}
+
+// Index of the option to choose. Sources never get a traceable option, schools never an excluded one.
+export function chooseOption(texts, { key, candidates, boolean, ordered, exclude }) {
+  const options = key === "answers.howDidYouHear"
+    ? texts.map((o) => (TRACEABLE_SOURCE.test(normalizeText(o)) ? "" : o))
+    : texts.map((o) => (excluded(o, exclude) ? "" : o));
+  return ordered
+    ? candidates.reduce((found, c) => (found >= 0 ? found : pickOption(options, [c], false, true)), -1)
+    : pickOption(options, candidates, boolean);
 }
 
 // Wordings portals use for self-identification answers, best first.
@@ -108,13 +175,201 @@ function ethnicityCandidates(preferences) {
   });
 }
 
+// Secondary education: the profile entry of the baccalauréat (or another end-of-school diploma).
+// "Bac+4" is a higher-education level, not the baccalauréat itself.
+const SECONDARY = /\b(baccalaureat|high school|lycee|a levels?|abitur|matura|secondary)\b|\bbac\b(?! \d)/;
+function secondaryEntry(profile) {
+  return (getByKey(profile, "education") ?? []).find((e) => SECONDARY.test(normalizeText(`${e.level ?? ""} ${e.degree ?? ""}`)));
+}
+
+// Portals list education systems by nationality: "French", "British"...
+const DEMONYMS = {
+  france: "French", "united kingdom": "British", germany: "German", spain: "Spanish", italy: "Italian", switzerland: "Swiss",
+  belgium: "Belgian", netherlands: "Dutch", portugal: "Portuguese", ireland: "Irish", "united states": "American",
+  canada: "Canadian", china: "Chinese", "hong kong": "Hong Kong", india: "Indian", japan: "Japanese", singapore: "Singaporean",
+  morocco: "Moroccan", lebanon: "Lebanese", poland: "Polish", greece: "Greek", sweden: "Swedish",
+};
+
+// French baccalauréat series: the one given in the profile, else the closest from the subjects (to
+// check, there are no series since the 2021 reform). Mathematics as a speciality counts as S.
+const SERIES_NAMES = { S: ["S", "Scientifique", "Scientific", "Science"], ES: ["ES", "Economique et social", "Economics and social"], L: ["L", "Litteraire", "Literary"] };
+function bacTrack(entry) {
+  const given = isMissing(entry.series) ? null : String(entry.series).trim().toUpperCase();
+  if (given) return { value: [...(SERIES_NAMES[given] ?? [entry.series]), "Other", "Autre"], inferred: false };
+  const subjects = normalizeText(`${entry.field ?? ""} ${entry.degree ?? ""}`);
+  const track = /\b(math\w*|physique|svt|sciences de la vie|sciences de l ingenieur|chimie)\b/.test(subjects) ? "S"
+    : /\b(sciences economiques|economi|ses)\b/.test(subjects) ? "ES"
+      : /\b(litter|philosophie|langues|humanites)\b/.test(subjects) ? "L" : null;
+  return { value: track ? [...SERIES_NAMES[track], "Other", "Autre"] : null, inferred: true, note: "closest-series" };
+}
+
+// Grade bands ("Baccalauréat - 16", "8 or less"): the highest band not above the score.
+function gradeBand(entry, options) {
+  const m = /(\d+(?:[.,]\d+)?)\s*\/\s*(\d+)/.exec(entry.gpa ?? "");
+  if (!m) return null;
+  const score = Number(m[1].replace(",", "."));
+  let best = null;
+  for (const option of options ?? []) {
+    const n = /(\d+(?:[.,]\d+)?)(?!.*\d)/.exec(option);
+    if (!n) continue;
+    const band = Number(n[1].replace(",", "."));
+    if (band <= Number(m[2]) && band <= score && (!best || band > best.band)) best = { band, option };
+  }
+  return best ? [best.option] : null;
+}
+
+// Skills as catalogues word them, French ones included (BNP Paribas): tried before the profile's
+// own words. The parts of a skill come next ("Python (pandas, NumPy)" -> "Python", "pandas"...).
+const SKILL_SYNONYMS = [
+  [/\bmachine learning\b/, ["Apprentissage machine", "Apprentissage automatique", "Machine Learning"]],
+  [/\bdeep learning\b/, ["Apprentissage profond", "Deep Learning"]],
+  [/\b(llm|llms|large language models?)\b/, ["Grand modèle de langage", "Large Language Models", "LLM"]],
+  [/\b(vba|visual basic)\b/, ["Visual Basic for Applications", "VBA"]],
+  [/^r$/, ["Langage de programmation R", "R programming", "R"]],
+  [/\bexcel\b/, ["Microsoft Excel", "Excel"]],
+  [/\bbloomberg\b/, ["Bloomberg"]],
+  [/\bpython\b/, ["Python", "Programmation en Python"]],
+  [/\bsql\b/, ["SQL"]],
+  [/\b(nlp|natural language processing)\b/, ["Traitement automatique du langage naturel", "Natural Language Processing"]],
+  [/\b(artificial intelligence|ai)\b/, ["Intelligence artificielle", "Artificial Intelligence"]],
+  [/\bdata analysis\b/, ["Analyse de données", "Data Analysis"]],
+  [/\bfinancial analysis\b/, ["Analyse financière", "Financial Analysis"]],
+  [/\bstatistics?\b/, ["Statistiques", "Statistics"]],
+];
+export function skillTerms(skill) {
+  const text = String(skill);
+  const parts = [text, ...text.split(/[(),/]/)].map((s) => s.trim()).filter(Boolean);
+  const terms = [];
+  for (const part of parts) {
+    const n = normalizeText(part);
+    for (const [re, forms] of SKILL_SYNONYMS) if (re.test(n)) terms.push(...forms);
+    terms.push(part);
+  }
+  return [...new Set(terms)];
+}
+
+// Index of the catalogue entry naming the same thing as one of the terms, tried in order: the
+// exact name first, else the shortest entry holding the term as whole words ("Programmation en
+// Python" for "Python", never "Framework .NET" for "R").
+export function bestMatch(texts, terms) {
+  const names = texts.map(normalizeText);
+  for (const term of terms) {
+    const t = normalizeText(term);
+    if (!t) continue;
+    const exact = names.indexOf(t);
+    if (exact >= 0) return exact;
+    const re = new RegExp(`(^| )${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`);
+    let best = -1;
+    names.forEach((n, i) => {
+      if (re.test(n) && (best < 0 || n.split(" ").length < names[best].split(" ").length)) best = i;
+    });
+    if (best >= 0) return best;
+  }
+  // Same name written with or without spaces: "AlphaPolytechnique" = "Alpha Polytechnique Paris".
+  for (const term of terms) {
+    const t = normalizeText(term).replace(/ /g, "");
+    if (t.length < 6) continue;
+    const i = names.findIndex((n) => n.replace(/ /g, "").includes(t));
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
+// Language names on French-speaking portals.
+const LANGUAGE_NAMES_FR = {
+  french: ["Français"], english: ["Anglais"], spanish: ["Espagnol"], german: ["Allemand"], italian: ["Italien"],
+  portuguese: ["Portugais"], dutch: ["Néerlandais"], chinese: ["Chinois", "Mandarin"], arabic: ["Arabe"], japanese: ["Japonais"],
+  russian: ["Russe"], korean: ["Coréen"],
+};
+
+// A language's name in the page's language first: "Français" on a French page, "French" elsewhere
+// (a search box that only knows one of them answers nothing for the other).
+function languageNames(raw, names, field) {
+  const french = LANGUAGE_NAMES_FR[normalizeText(raw)] ?? [];
+  return /^fr/i.test(field?.lang ?? "") ? [...new Set([...french, ...names])] : [...new Set([...names, ...french])];
+}
+
+// Employment types as portals word them.
+const EMPLOYMENT_TYPES = [
+  [/\b(intern|internship|stage)\b/, ["Internship", "Intern", "Stage", "Placement"]],
+  [/\b(entrepreneur\w*|founder|self employed|freelance)\b/, ["Self-employed", "Self employed", "Entrepreneur", "Freelance", "Other"]],
+  [/\b(full time|cdi|permanent)\b/, ["Full time", "Full-time", "Permanent", "CDI"]],
+  [/\b(part time|temps partiel)\b/, ["Part time", "Part-time"]],
+];
+
 function readValue(profile, key, jobRegion, field = null) {
-  const edu = /^(education\[\d+\])\.(studyLevel|degreeStatus)$/.exec(key);
+  if (key.startsWith("secondary.")) {
+    const entry = secondaryEntry(profile);
+    if (!entry) return { value: null, inferred: false };
+    if (key === "secondary.system") {
+      const country = isMissing(entry.country) ? null : entry.country;
+      return { value: country ? [DEMONYMS[normalizeText(country)] ?? country, country] : null, inferred: false };
+    }
+    if (key === "secondary.track") return bacTrack(entry);
+    return { value: gradeBand(entry, field?.options), inferred: false };
+  }
+  const edu = /^(education\[\d+\])\.(studyLevel|degreeStatus|graduated)$/.exec(key);
+  if (edu && edu[2] === "graduated") {
+    const inProgress = getByKey(profile, `${edu[1]}.inProgress`);
+    return { value: isMissing(inProgress) ? null : !inProgress, inferred: false };
+  }
   if (edu && edu[2] === "studyLevel") return { value: studyLevel(profile, edu[1]), inferred: false };
   if (edu && edu[2] === "degreeStatus") {
     const inProgress = getByKey(profile, `${edu[1]}.inProgress`);
     if (isMissing(inProgress)) return { value: null, inferred: false };
     return { value: inProgress ? ["Expected", "In progress", "Pursuing", "En cours"] : ["Obtained", "Completed", "Obtenu"], inferred: false };
+  }
+  const scale = /^(education\[\d+\])\.gpaScale$/.exec(key);
+  if (scale) return { value: gpaScaleCandidates(getByKey(profile, `${scale[1]}.gpa`)), inferred: false };
+  // "GPA Scale Out Of": the denominator of the grade, "4.0 / 4.0" -> 4.
+  const scaleMax = /^(education\[\d+\])\.gpaScaleMax$/.exec(key);
+  if (scaleMax) {
+    const m = /\/\s*(\d+(?:[.,]\d+)?)/.exec(String(getByKey(profile, `${scaleMax[1]}.gpa`) ?? ""));
+    return { value: m ? [m[1], String(Number(m[1].replace(",", "."))), `${Number(m[1].replace(",", "."))}.0`] : null, inferred: false };
+  }
+  // Where an experience took place: "City, Country".
+  const where = /^(experience\[\d+\])\.location$/.exec(key);
+  if (where) {
+    const parts = ["city", "country"].map((k) => getByKey(profile, `${where[1]}.${k}`)).filter((v) => !isMissing(v));
+    return { value: parts.length ? parts.join(", ") : null, inferred: false };
+  }
+  // A group box is ticked when the job's title names that group ("Global Fund Finance" -> Finance).
+  if (key === "job.group") {
+    const name = normalizeText(field?.label ?? "");
+    const title = normalizeText(jobTitle);
+    return { value: Boolean(name) && new RegExp(`(^| )${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`).test(title), inferred: false };
+  }
+  if (key === "experience.current.company") {
+    const list = getByKey(profile, "experience") ?? [];
+    // Among current positions, the one with the best priority.
+    const entry = experienceOrder(profile).map((i) => list[i]).find((e) => e?.current === true) ?? list[0];
+    return { value: entry?.company ?? null, inferred: false };
+  }
+  // A finished internship ends by itself; other departures are the candidate's to explain.
+  const leaving = /^(experience\[\d+\])\.reasonForLeaving$/.exec(key);
+  if (leaving) {
+    const entry = getByKey(profile, leaving[1]);
+    if (!entry) return { value: null, inferred: false };
+    if (!isMissing(entry.reasonForLeaving)) return { value: entry.reasonForLeaving, inferred: false };
+    const internship = /\b(intern|internship|stage|stagiaire)\b/.test(normalizeText(`${entry.type ?? ""} ${entry.title ?? ""}`));
+    return { value: internship && entry.current !== true ? "End of internship (fixed-term)" : null, inferred: false };
+  }
+  const typeOther = /^(experience\[\d+\])\.typeOther$/.exec(key);
+  if (typeOther) return { value: getByKey(profile, `${typeOther[1]}.type`) ?? null, inferred: false };
+  // Sharing the profile: with every consent accepted, the widest audience (more offers).
+  if (key === "answers.dataSharing") {
+    const accept = getByKey(profile, "answers.acceptConsents");
+    return { value: accept === true ? ["International", "Worldwide", "Global", "Monde", "All", "Tous", "Yes", "Oui", "I agree", "J accepte"] : null, inferred: false };
+  }
+  // "Link 1", "Link 2": the profile's links in order (LinkedIn, GitHub, website).
+  if (key === "links.nth") {
+    const n = Number(/(\d+)\s*$/.exec(field?.label ?? "")?.[1] ?? field?.linkIndex ?? 1);
+    const links = ["linkedin", "github", "website"].map((k) => getByKey(profile, `links.${k}`)).filter((v) => !isMissing(v));
+    return { value: links[n - 1] ?? null, inferred: false };
+  }
+  if (key === "experience.any") {
+    const list = (getByKey(profile, "experience[*].company") ?? []).filter((v) => !isMissing(v));
+    return { value: list.length > 0, inferred: false };
   }
   if (key === "languages.count") {
     const list = (getByKey(profile, "languages[*].language") ?? []).filter((v) => !isMissing(v));
@@ -145,15 +400,17 @@ function readValue(profile, key, jobRegion, field = null) {
 
 // "Company website" rarely appears as such: portals say "<Company> Website", "Career site"...
 // When nothing matches, fall back on the most generic online source.
-const SOURCE_FALLBACK = ["website", "career site", "careers site", "careers page", "site internet", "site web", "internet site",
-  "internet", "online", "job board", "linkedin"];
+// The company's own careers site first ("Blackstone Careers Website" before "Other website").
+const SOURCE_FALLBACK = ["careers website", "career website", "career site", "careers site", "careers page", "site recrutement",
+  "site de recrutement", "site carriere", "site carrieres", "website", "site internet", "site web", "internet site", "internet",
+  "online", "job board", "jobboards", "sites emploi", "linkedin"];
 function synonyms(key, candidates) {
   if (key !== "answers.howDidYouHear") return candidates;
   return [...candidates, ...SOURCE_FALLBACK];
 }
 
 // Sources that leave a trace the company can check (attendance lists, referrals): never claimed.
-const TRACEABLE_SOURCE = /\b(event|events|fair|forum|conference|webinar|meetup|salon|referral|referred|ambassador|recruiter|agency|diversity|program|society|association|newsletter|government)\b/;
+const TRACEABLE_SOURCE = /\b(event|events|fair|forum|conference|webinar|meetup|salon|referral|referred|ambassador|recruiter|agency|diversity|program|society|association|newsletter|government|cooptation|recommandation|anciens|alumni)\b/;
 
 const YES = ["yes", "oui", "true"];
 const NO = ["no", "non", "false"];
@@ -190,6 +447,11 @@ export function formatDate(raw, field) {
     if (part === "year") return { value: date.y, review: false };
     if (part === "month" && date.m) return { value: date.m, review: false };
   }
+  // Free-text answer ("When would you be available to start?"): written out, "January 2027".
+  if (!format && field.kind === "textarea" && date.m) {
+    const month = (/^fr/i.test(field.lang ?? "") ? MONTHS_FR_WRITTEN : MONTHS_EN)[Number(date.m) - 1];
+    return { value: `${month[0].toUpperCase()}${month.slice(1)} ${date.y}`, review: false };
+  }
   if (!format) {
     // No hint: guess a French-style format and ask the user to check it.
     format = date.d ? "DD/MM/YYYY" : "MM/YYYY";
@@ -206,16 +468,18 @@ export function formatDate(raw, field) {
 }
 
 const MONTHS_EN = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const MONTHS_FR_WRITTEN = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const MONTHS_FR = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre"];
 
 // "year" or "month" when the label asks for only that part of a date, else null.
 function datePartAsked(label, name = "") {
-  const byName = /--?(month|year)$/i.exec(name ?? "");
+  const byName = /--?(month|year|day)$/i.exec(name ?? "");
   if (byName) return byName[1].toLowerCase();
   const l = normalizeText(label);
   const year = /\b(year|annee)\b/.test(l);
   const month = /\b(month|mois)\b/.test(l);
-  return year && !month ? "year" : month && !year ? "month" : null;
+  const day = /\((day|jour)\)$|^(day|jour)$/.test(l);
+  return year && !month ? "year" : month && !year ? "month" : day ? "day" : null;
 }
 
 // Candidate option texts for a select/radio that asks for a date or a part of it.
@@ -227,6 +491,8 @@ function dateCandidates(raw, label, name) {
   const monthNames = monthIndex >= 0 ? [MONTHS_EN[monthIndex], MONTHS_FR[monthIndex], date.m, String(monthIndex + 1)] : [];
   if (part === "year") return [date.y];
   if (part === "month") return monthNames;
+  // A month without a day ("2027-01") starts on the 1st.
+  if (part === "day") return date.d ? [date.d, String(Number(date.d))] : ["01", "1"];
   const full = date.m ? [`${date.y}-${date.m}`, `${date.m}/${date.y}`, `${MONTHS_EN[monthIndex]} ${date.y}`, `${MONTHS_FR[monthIndex]} ${date.y}`] : [];
   return [...full, date.y];
 }
@@ -237,7 +503,7 @@ const isDateKey = (key) => /(Date|Graduation|Start)$/.test(key);
 
 // `strict`: no "candidate contains the option" fallback. Preference lists use it: "White and Black"
 // must not pick "Black" when the list has no mixed option.
-function pickOption(options, candidates, booleanAnswer, strict = false) {
+export function pickOption(options, candidates, booleanAnswer, strict = false) {
   const opts = options.map(normalizeText);
   const wanted = candidates.map(normalizeText).filter(Boolean);
   for (const w of wanted) {
@@ -278,22 +544,58 @@ function isCountryList(field, label) {
   return ["france", "germany", "spain", "italy"].filter((c) => opts.has(c)).length >= 3;
 }
 
-const LIST_KEY = /^(languages|education|experience|activities)\[0\]\./;
+// A select whose options are application sources, even without a label (some portals leave it empty).
+const SOURCE_OPTIONS = ["linkedin", "employee referral", "referral", "careers fair", "career fair", "job board", "indeed",
+  "glassdoor", "social media", "word of mouth", "advertisement", "recruitment event", "university career services"];
+function isSourceList(field) {
+  if (field.kind !== "select") return false;
+  const opts = new Set(field.options.map(normalizeText));
+  return SOURCE_OPTIONS.filter((s) => opts.has(s)).length >= 3;
+}
+
+const LIST_KEY = /^(languages|education|experience|activities|programming)\[0\]\./;
+// Same answer in every repeated block ("Can we contact this employer? Instance 2").
+const EVERY_BLOCK = new Set(["answers.canContactEmployer"]);
 
 // Which profile entry a repeated block uses. Block 2 of the education is the partner school of a
 // joint degree when there is one and the candidate presents it as an additional degree.
+// Experience blocks: the entries with a priority first (1, 2, 3...), then the others in profile order.
+const rank = (e) => (Number.isFinite(Number(e?.priority)) && !isMissing(e?.priority) ? Number(e.priority) : Infinity);
+function experienceOrder(profile) {
+  const list = getByKey(profile, "experience") ?? [];
+  return list.map((_, i) => i).sort((a, b) => rank(list[a]) - rank(list[b]) || a - b);
+}
+
 function entryKey(profile, key, n) {
+  if (/^experience\[0\]\./.test(key)) return key.replace("[0]", `[${experienceOrder(profile)[n - 1] ?? n - 1}]`);
   if (n <= 1) return key;
   const edu = /^education\[0\]\.(\w+)$/.exec(key);
   const joint = !isMissing(getByKey(profile, "education[0].jointSchool")) && getByKey(profile, "answers.studyingAdditionalDegree") === true;
   if (edu && joint) {
-    if (n === 2) return /^school/.test(edu[1]) ? "education[0].jointSchool" : key;
+    // Block 2 is the partner school's: its name, and its own field when the profile gives one.
+    if (n === 2 && /^school/.test(edu[1])) return "education[0].jointSchool";
+    if (n === 2 && edu[1] === "field" && !isMissing(getByKey(profile, "education[0].jointField"))) return "education[0].jointField";
+    if (n === 2) return key;
     return key.replace("[0]", `[${n - 2}]`);
   }
   return key.replace("[0]", `[${n - 1}]`);
 }
 
+// Words of the field's ids, used when its label matches nothing (as Bitwarden reads htmlName and
+// htmlID): "legalNameSection_firstName" -> "legal name section first name". Generated ids
+// ("datafield_80580_1_1") give no rule a chance.
+function attributeWords(field) {
+  return [field.automationId, field.name, field.htmlId]
+    .filter((v) => typeof v === "string" && v)
+    .map((v) => normalizeText(v.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_\-.[\]:]+/g, " ")))
+    .filter((w) => /[a-z]{3}/.test(w));
+}
+
+// "Select the business groups you are most interested in": one box per group.
+const GROUP_QUESTION = /\b(business (groups?|areas?|units?|lines?)|divisions?|departments?|teams?|desks?|groupes?|metiers?|poles?)\b.*\b(interest\w*|prefer\w*|apply\w*|consider\w*|souhait\w*|interesse\w*)\b/;
+
 function resolveKey(field) {
+  if (field.kind === "checkbox" && GROUP_QUESTION.test(normalizeText(field.question ?? ""))) return { key: "job.group", source: "rule" };
   // Fields the site marks as internal ("HIDDEN FOR USE IN AUTOSCORES, DO NOT DELETE").
   if (/\bhidden\b|\bdo not (delete|use|fill)\b/i.test(field.label)) return null;
   const byAutocomplete = matchAutocomplete(field.autocomplete);
@@ -303,16 +605,26 @@ function resolveKey(field) {
   // "Language instance 2" -> languages[1]. Other repeated blocks beyond the first (a second address)
   // are secondary: leave them alone.
   let label = normalizeText(field.label);
-  const instance = /\binstance (\d+)\b/.exec(label);
+  // "Langue 2" / "Niveau de langue 2": a trailing number is a block number too.
+  const instance = /\binstance (\d+)\b/.exec(label) ?? /\b(?:langue|language|niveau de langue|level) (\d)$/.exec(label);
   const n = instance ? Number(instance[1]) : 1;
   // "Start date (month)": the rules work on "start date", the part is read later from the label.
   label = label.replace(/\binstance \d+\b/, "").replace(/\s*\b(month|year|day|mois|annee|jour)$/, "").trim();
+  // "Major 2 - Subject / Major": the second speciality of the same degree, not a second degree.
+  const major = /\b(?:major|specialization|specialisation|majeure) (\d)\b/.exec(label);
+  if (major) label = label.replace(major[0], "").trim();
   const byRule = matchRule(label, normalizeText(field.section ?? ""), field.kind);
+  if (byRule && major && /^education\[0\]\.field$/.test(byRule)) return { key: byRule, source: "rule", instance: 1, part: Number(major[1]) };
   // List entries keep "[0]" here: planFill picks the entry from the instance and the repetitions.
-  if (byRule && n > 1) return LIST_KEY.test(byRule) ? { key: byRule, source: "rule", instance: n } : null;
-  if (byRule) return { key: byRule, source: "rule", instance: 1 };
+  if (byRule && n > 1) return LIST_KEY.test(byRule) || EVERY_BLOCK.has(byRule) ? { key: byRule, source: "rule", instance: n, numbered: true } : null;
+  if (byRule) return { key: byRule, source: "rule", instance: 1, numbered: Boolean(instance) };
   if (n > 1) return null;
+  for (const words of attributeWords(field)) {
+    const byName = matchRule(words, normalizeText(field.section ?? ""), field.kind);
+    if (byName && !LIST_KEY.test(byName)) return { key: byName, source: "name", instance: 1 };
+  }
   if (isCountryList(field, label)) return { key: "address.country", source: "options" };
+  if (isSourceList(field)) return { key: "answers.howDidYouHear", source: "options" };
   return null;
 }
 
@@ -325,7 +637,7 @@ function toCandidates(raw) {
 // Which stored document a file field wants, from its label: "cv" | "coverLetter" | null.
 const DOCUMENT_LABELS = [
   ["coverLetter", /\b(cover|motivation) letter\b|\blettre( de motivation)?\b|\bcovering letter\b/],
-  ["cv", /\b(resume|cv|curriculum vitae|curriculum)\b/],
+  ["cv", /\b(resume|cv|c v|curriculum vitae|curriculum)\b/],
 ];
 export function documentKind(label) {
   const l = normalizeText(label);
@@ -333,7 +645,8 @@ export function documentKind(label) {
 }
 
 function planFile(entry, documents) {
-  const kind = documentKind(entry.field.label);
+  // "Upload a file" in a "Resume/CV" section: the section says what the file is.
+  const kind = documentKind(entry.field.label) ?? documentKind(entry.field.section ?? "");
   if (!kind) return entry; // transcript, portfolio...: left to the user
   entry.profileKey = `documents.${kind}`;
   entry.source = "rule";
@@ -346,10 +659,35 @@ function planFile(entry, documents) {
   return entry;
 }
 
-function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
-  const entry = { field, status: "unknown", profileKey: null, source: null, value: null, optionIndex: -1, note: null };
+// Values the page already holds are often wrong: parsed from an old CV, or left by a previous
+// application. A field whose answer comes straight from the profile is rewritten when its value
+// differs; one already holding the same answer, or whose answer is a guess, is left alone.
+const REPLACEABLE = new Set(["text", "email", "tel", "textarea", "select", "radio", "date", "combobox", "listbox"]);
+const digits = (v) => String(v ?? "").replace(/\D/g, "");
+function sameAnswer(field, entry) {
+  const current = normalizeText(field.currentValue);
+  if (field.kind === "combobox" && entry.search) return bestMatch([field.currentValue], entry.search[0]) >= 0;
+  if (field.kind === "listbox" && entry.choice) return chooseOption([field.currentValue], entry.choice) === 0;
+  if (field.kind === "select" || field.kind === "radio") return normalizeText(field.options[entry.optionIndex]) === current;
+  const planned = normalizeText(entry.value);
+  if (planned === current) return true;
+  // "06 00 00 00 00" = "+33 6 00 00 00 00" = "0600000000": same national number.
+  if (field.kind === "tel" || /^identity\.phone$/.test(entry.profileKey ?? "")) return digits(entry.value).slice(-9) === digits(field.currentValue).slice(-9);
+  return false;
+}
 
-  if (field.currentValue && !overwrite) return { ...entry, status: "skip", note: "already-filled" };
+function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
+  if (field.currentValue && !overwrite) {
+    const fresh = planOne(field, profile, true, jobRegion, resolved, documents);
+    // A list of tags (skills) is completed, never replaced.
+    if (field.multiple || fresh.multiple) return fresh;
+    const replace = fresh.status === "filled" && REPLACEABLE.has(field.kind) && !sameAnswer(field, fresh);
+    if (replace) return { ...fresh, note: "replaced", previous: field.currentValue };
+    // Same answer, but the page flags it (Workday "is required" on a field showing a value): retype it.
+    if (fresh.status === "filled" && field.invalid && REPLACEABLE.has(field.kind)) return { ...fresh, note: "retyped" };
+    return { ...fresh, status: "skip", note: "already-filled" };
+  }
+  const entry = { field, status: "unknown", profileKey: null, source: null, value: null, optionIndex: -1, note: null };
   if (field.kind === "file") return planFile(entry, documents);
 
   if (!resolved) return entry;
@@ -357,6 +695,7 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
   entry.source = resolved.source;
 
   const read = readValue(profile, resolved.key, jobRegion, field);
+  if (resolved.part) read.value = fieldPart(read.value, resolved.part);
   const raw = read.value;
   if (isMissing(raw)) {
     if (read.dependsOnCountry) {
@@ -366,14 +705,37 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
     return entry;
   }
 
-  if (field.kind === "select" || field.kind === "radio") {
+  // Multiple choice list (skills): the profile values it does not hold yet, found by search.
+  if (field.kind === "select" && field.multiple) {
+    // One group of search terms per skill; skills the list already holds under any name are dropped.
+    const held = field.selected ?? [];
+    const groups = (Array.isArray(raw) ? raw : [raw]).filter((v) => !isMissing(v)).map(skillTerms)
+      .filter((terms) => bestMatch(held, terms) < 0);
+    if (!field.searchable || !groups.length) return { ...entry, status: groups.length ? "review" : "skip", note: groups.length ? "no-matching-option" : "already-filled" };
+    return { ...entry, status: "filled", search: groups, note: "search" };
+  }
+
+  if (field.kind === "select" || field.kind === "radio" || field.kind === "listbox") {
     const dated = isDateKey(resolved.key) ? dateCandidates(Array.isArray(raw) ? raw[0] : raw, field.label, field.name) : null;
     let { candidates, boolean } = dated ? { candidates: dated, boolean: false } : toCandidates(raw);
     candidates = synonyms(resolved.key, candidates);
     if (/^languages\[\d+\]\.level$/.test(resolved.key)) candidates = levelCandidates(raw, getByKey(profile, resolved.key.replace("level", "cefr")));
     if (/^education\[\d+\]\.degree$/.test(resolved.key)) candidates = degreeCandidates(profile, resolved.key.replace(/\.degree$/, ""));
+    const school = schoolChoice(profile, resolved.key);
+    if (school) {
+      candidates = school.candidates;
+      entry.exclude = school.exclude;
+    }
     if (/^education\[\d+\]\.gpa$/.test(resolved.key)) candidates = gpaCandidates(raw, field.label);
+    // A field of study: the subject itself, each speciality of a double field, then broad families.
+    if (/^education\[\d+\]\.field$/.test(resolved.key)) {
+      const parts = String(raw).split(/\s*(?:&|\+|\/|,|\band\b|\bet\b)\s*/).filter(Boolean);
+      const families = FIELD_FAMILIES.filter(([re]) => re.test(normalizeText(raw))).flatMap(([, forms]) => forms);
+      candidates = [...new Set([String(raw), ...parts, ...families])];
+    }
     if (resolved.key === "diversity.ethnicityPreferences") candidates = ethnicityCandidates(raw);
+    if (/^languages\[\d+\]\.language$/.test(resolved.key)) candidates = languageNames(raw, candidates, field);
+    if (/^experience\[\d+\]\.type$/.test(resolved.key)) candidates = [...candidates, ...(EMPLOYMENT_TYPES.find(([re]) => re.test(normalizeText(raw)))?.[1] ?? [])];
     if (["identity.gender", "diversity.genderIdentity", "diversity.sexualOrientation", "diversity.pronouns"].includes(resolved.key)) {
       candidates = [...candidates, ...(SELF_ID_FORMS[normalizeText(raw)] ?? [])];
     }
@@ -388,20 +750,29 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
     if (read.followUp) candidates = ["N/A", "Not applicable", "Non applicable", "No"];
     // Lists of "states" for France hold either regions or departments: try both.
     if (resolved.key === "address.region") candidates = [...candidates, ...toCandidates(getByKey(profile, "address.department") ?? []).candidates];
-    // For sources, hide the traceable options from the picker (an empty text never matches).
-    const options = resolved.key === "answers.howDidYouHear"
-      ? field.options.map((o) => (TRACEABLE_SOURCE.test(normalizeText(o)) ? "" : o))
-      : field.options;
     // Sources and degrees: candidates are a preference list, each one is tried fully before the
     // next ("BSc" must find "BSc / BS" before the generic "BA" finds "BA").
-    const ordered = resolved.key === "answers.howDidYouHear" || /^education\[\d+\]\.(degree|studyLevel|degreeStatus)$/.test(resolved.key)
-      || /^(diversity\.|identity\.gender$)/.test(resolved.key);
-    entry.optionIndex = ordered
-      ? candidates.reduce((found, c) => (found >= 0 ? found : pickOption(options, [c], false, true)), -1)
-      : pickOption(options, candidates, boolean);
+    const ordered = resolved.key === "answers.howDidYouHear" || /^education\[\d+\]\.(degree|studyLevel|degreeStatus|field|gpaScale|school|jointSchool)$/.test(resolved.key)
+      || /^(diversity\.|identity\.gender$|secondary\.)/.test(resolved.key) || resolved.key === "answers.dataSharing"
+      || /^languages\[\d+\]\.level$/.test(resolved.key);
+    const choice = { key: resolved.key, candidates, boolean, ordered, exclude: entry.exclude };
+    // List opened by a button (Workday): its options are only known once open, fill.js picks then.
+    if (field.kind === "listbox") {
+      entry.choice = choice;
+      entry.status = read.inferred ? "review" : "filled";
+      if (read.inferred) entry.note = read.note ?? "from-job-location";
+      return entry;
+    }
+    entry.optionIndex = chooseOption(field.options, choice);
     entry.status = entry.optionIndex >= 0 && !read.inferred ? "filled" : "review";
-    if (read.inferred) entry.note = "from-job-location";
+    if (read.inferred) entry.note = read.note ?? "from-job-location";
     if (entry.optionIndex < 0) entry.note = "no-matching-option";
+    // Options loaded by a search (Select2 + AJAX): fill.js types the candidates in its search box,
+    // and the entry takes `searchStatus` if one is found.
+    if (entry.optionIndex < 0 && field.kind === "select" && field.searchable) {
+      entry.search = [candidates.filter((c) => typeof c === "string" && c)];
+      entry.searchStatus = read.inferred ? "review" : "filled";
+    }
     return entry;
   }
 
@@ -414,9 +785,12 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
     return entry;
   }
 
+  if (field.kind === "checkbox" && resolved.key === "job.group") {
+    return raw === true ? { ...entry, status: "filled", check: true } : { ...entry, status: "skip", note: "other-group" };
+  }
   if (field.kind === "checkbox") {
     // Only consents are ticked, and only when the profile says yes. Nothing is ever unticked.
-    if (resolved.key === "answers.acceptConsents" && raw === true) {
+    if ((resolved.key === "answers.acceptConsents" || /^experience\[\d+\]\.current$/.test(resolved.key)) && raw === true) {
       entry.status = "filled";
       entry.check = true;
       return entry;
@@ -425,9 +799,36 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
     return entry;
   }
 
+  // Combobox (text box + suggestion list, ARIA): fill.js types a term and clicks the matching suggestion.
+  // Skills in a prompt that takes several values: the ones not chosen yet, one search each.
+  if (field.kind === "combobox" && resolved.key === "skills") {
+    const held = (field.currentValue ?? "").split(/\s*,\s*/).filter(Boolean);
+    // The skill as the profile names it, without its details ("Python (pandas, NumPy)" -> "Python").
+    const clean = (v) => String(v).replace(/\s*\(.*?\)\s*/g, " ").trim();
+    const groups = (Array.isArray(raw) ? raw : [raw]).filter((v) => !isMissing(v)).map((v) => [clean(v), ...skillTerms(v)])
+      .filter((t) => bestMatch(held, t) < 0);
+    if (!groups.length) return { ...entry, status: "skip", note: "already-filled" };
+    return { ...entry, status: "filled", search: groups, multiple: true, note: "search" };
+  }
   if (field.kind === "combobox") {
-    entry.status = "unknown";
-    entry.note = "unsupported-kind";
+    let terms = toCandidates(raw).candidates.filter((c) => typeof c === "string" && c);
+    if (/^languages\[\d+\]\.language$/.test(resolved.key)) terms = languageNames(raw, terms, field);
+    // A joint name ("AlphaPolytechnique & Beta Business School"): each part can be the suggestion.
+    terms = [...terms, ...terms.flatMap((t) => t.split(/\s+(?:&|\/|\+|-|and|et)\s+/)).map((t) => t.trim())];
+    terms = [...new Set(terms.filter(Boolean))];
+    const school = schoolChoice(profile, resolved.key);
+    if (school) {
+      terms = school.candidates;
+      entry.exclude = school.exclude;
+    }
+    if (resolved.key === "identity.phoneCountryCode") {
+      const country = getByKey(profile, "address.country");
+      terms = [...terms, ...(isMissing(country) ? [] : [`${raw} (${country})`, country])];
+    }
+    if (!terms.length) return entry;
+    entry.search = [terms];
+    entry.value = terms[0];
+    entry.status = read.inferred ? "review" : "filled";
     return entry;
   }
 
@@ -448,20 +849,37 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
 }
 
 // `documents`: stored files by kind ({ cv: { name, type, data }, coverLetter: ... }), may be absent.
-export function planFill(fields, profile, { overwrite = false, jobRegion = null, documents = null } = {}) {
+// Title of the job the page is about (headings), set by planFill for the rules that need it.
+let jobTitle = "";
+
+export function planFill(fields, profile, { overwrite = false, jobRegion = null, documents = null, title = "" } = {}) {
+  jobTitle = title;
   // Repetitions count as instances for education and experience: the second "University/School"
   // of the page belongs to the second block even when its label has no number. Fields already
   // filled count too, so the numbering follows the page.
+  // A field without a number that only shows up in some blocks ("Employer type other" after
+  // "Other") belongs to the block of the last numbered field before it.
   const counts = new Map();
+  const lastBlock = new Map();
+  let links = 0;
   return fields.map((field) => {
     let resolved = field.kind === "file" ? null : resolveKey(field);
+    // "URL" repeated once per Website block: the profile's links in order.
+    if (resolved?.key === "links.nth" && !/\d\s*$/.test(field.label)) field = { ...field, linkIndex: ++links };
     if (resolved && LIST_KEY.test(resolved.key)) {
       let n = resolved.instance;
-      if (/^(education|experience)\[0\]/.test(resolved.key)) {
+      const list = /^(education|experience)\[0\]/.exec(resolved.key)?.[1];
+      if (list && resolved.part) {
+        n = lastBlock.get(list) ?? 1; // parts of one field never count as another block
+      } else if (list) {
         const slot = `${resolved.key}|${datePartAsked(field.label, field.name) ?? ""}`;
         const seen = counts.get(slot) ?? 0;
-        counts.set(slot, Math.max(seen + 1, n));
-        n = Math.max(n, seen + 1);
+        // "Other Subject / Major", "Please specify": the free-text detail of the field above, same block.
+        const detail = /^(other|autre)\b|\bif other\b|\bplease specify\b|\bprecisez\b/i.test(normalizeText(field.label));
+        if (resolved.numbered) lastBlock.set(list, n);
+        else if (detail) n = Math.max(n, seen, lastBlock.get(list) ?? 1);
+        else n = Math.max(n, seen + 1, lastBlock.get(list) ?? 1);
+        if (!detail) counts.set(slot, Math.max(seen + 1, n));
       }
       resolved = { ...resolved, key: entryKey(profile, resolved.key, n) };
     }
