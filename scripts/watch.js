@@ -95,38 +95,56 @@ function extensionBase() {
 }
 
 // The development trigger: runs "Remplir" on a tab, like the popup button, without touching the
-// tab itself. The options page, left open in a tab, is an extension page: it sends the message the
-// popup sends, naming the target tab (an extension page may; see src/shared/sender.js). Firefox
-// does not let BiDi navigate to an extension page, but code can run in one already open. Needs
-// the access granted in the options ("Pilotage de développement"). Fills only: never a click.
+// tab itself. The relay holds a job; the options page, left open in a tab, asks for jobs and sends
+// the message the popup sends, naming the target tab (an extension page may; see
+// src/shared/sender.js). Needs the access granted in the options ("Pilotage de développement").
+// Fills only: never a click. No BiDi access to the extension is needed (Firefox refuses it).
+let job = null; // { id, tabUrl, done, result }
+let lastPoll = 0;
+let nextJob = 1;
+
 async function devFill(urlFilter, contexts) {
   const tabs = contexts.filter((c) => /^https?:/.test(c.url));
   const tab = urlFilter ? tabs.find((c) => c.url.includes(urlFilter)) : tabs[tabs.length - 1];
   if (!tab) throw new Error("Aucun onglet correspondant.");
-  const base = extensionBase();
-  const page = contexts.find((c) => base && c.url.startsWith(`${base}src/options/`));
-  if (!page) throw new Error("Ouvre la page d'options de l'extension dans un onglet (popup > Ouvrir les options) et laisse-la ouverte.");
-  const expression = `(async () => {
-    if (!(await browser.permissions.contains({ origins: ["<all_urls>"] }))) return { ok: false, error: "permission" };
-    const target = (await browser.tabs.query({})).find((t) => t.url === ${JSON.stringify(tab.url)});
-    if (!target) return { ok: false, error: "tab" };
-    const response = await browser.runtime.sendMessage({ type: "FILL_PAGE", tabId: target.id });
-    return { ...response, url: target.url };
-  })()`;
-  const r = await send("script.evaluate", { expression, target: { context: page.context }, awaitPromise: true, resultOwnership: "none" });
-  if (r.type === "exception") throw new Error(r.exceptionDetails.text);
-  return plain(r.result);
+  if (Date.now() - lastPoll > 4000) {
+    throw new Error("La page d'options ne répond pas : ouvre-la dans un onglet (popup > Ouvrir les options), clique Autoriser dans « Pilotage de développement », et laisse-la ouverte.");
+  }
+  if (job && !job.finished) throw new Error("Un remplissage est déjà en cours.");
+  const mine = { id: nextJob++, tabUrl: tab.url, finished: false, result: null, waiter: null };
+  job = mine;
+  const outcome = await new Promise((resolve) => {
+    mine.waiter = resolve;
+    setTimeout(() => resolve({ ok: false, error: "délai dépassé" }), 240_000);
+  });
+  mine.finished = true;
+  return outcome;
 }
 
 createServer(async (req, res) => {
-  // Only local scripts may use the relay. A web page can send a request to 127.0.0.1 too: those
-  // carry an Origin, and a rebinding attack carries another Host. Both are refused.
-  if (req.headers.origin || req.headers.host !== `127.0.0.1:${HTTP_PORT}`) {
+  if (process.env.RELAY_DEBUG) console.log(req.method, req.url, JSON.stringify({ origin: req.headers.origin, host: req.headers.host, site: req.headers["sec-fetch-site"], mode: req.headers["sec-fetch-mode"] }));
+  // Only local scripts may use the relay. A web page can send a request to 127.0.0.1 too: its
+  // requests carry an Origin (fetch) or Sec-Fetch-Site "cross-site" (images, forms), and a
+  // rebinding attack carries another Host. All refused. The one exception is the extension's own
+  // options page asking for jobs and returning their result: on these two paths only, Firefox
+  // marks its requests "same-origin" (with no Origin on a GET); a local script sends neither.
+  const base = extensionBase();
+  const site = req.headers["sec-fetch-site"];
+  const originOk = !req.headers.origin || (Boolean(base) && req.headers.origin === base.slice(0, -1));
+  const fromOptionsPage = ["/job", "/result"].includes(req.url) && originOk && (site === undefined || site === "same-origin");
+  if ((req.headers.origin && !fromOptionsPage) || (site && site !== "same-origin" && !fromOptionsPage) || req.headers.host !== `127.0.0.1:${HTTP_PORT}`) {
     res.statusCode = 403;
     return res.end(JSON.stringify({ error: "Refusé." }));
   }
   let body = "";
   for await (const chunk of req) body += chunk;
+  if (fromOptionsPage) {
+    lastPoll = Date.now();
+    if (req.url === "/job") return res.end(JSON.stringify(job && !job.finished && !job.taken ? ((job.taken = true), { id: job.id, tabUrl: job.tabUrl }) : {}));
+    const { id, result } = JSON.parse(body || "{}");
+    if (job && job.id === id) job.waiter?.(result ?? { ok: false, error: "pas de résultat" });
+    return res.end("{}");
+  }
   try {
     const { command, expression, url, sandbox } = JSON.parse(body || "{}");
     const { contexts } = await send("browsingContext.getTree", {});

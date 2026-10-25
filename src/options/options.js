@@ -1,6 +1,7 @@
 import {
   TABS, PROVIDERS, STORAGE_KEYS, emptyItem, emptyProfile, normalizeProfile, normalizeSettings,
 } from "../shared/profile-schema.js";
+import { MSG } from "../shared/messages.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -244,6 +245,52 @@ async function showDevAccess() {
 $("dev-grant").addEventListener("click", async () => {
   await browser.permissions.request(ALL_PAGES);
   await showDevAccess();
+
+// While this page stays open and the access is granted, it asks the local debug relay (npm run
+// watch) whether `npm run dev:fill` wants a fill, and sends the message the popup sends, naming
+// the tab. Nothing else: no page content goes out, only the report's counts.
+const RELAY = "http://127.0.0.1:9333";
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function runDevJob({ id, tabUrl }) {
+  let result;
+  try {
+    const target = (await browser.tabs.query({})).find((t) => t.url === tabUrl);
+    result = target
+      ? { ...(await browser.runtime.sendMessage({ type: MSG.FILL_PAGE, tabId: target.id })), url: tabUrl }
+      : { ok: false, error: "tab" };
+  } catch (err) {
+    result = { ok: false, error: String(err?.message ?? err) };
+  }
+  await fetch(`${RELAY}/result`, { method: "POST", body: JSON.stringify({ id, result }) });
+}
+
+// The state of the link to the relay, shown under the access status: when the trigger does not
+// answer, this says why.
+async function devLoop() {
+  let shown = "";
+  const show = (text) => {
+    if (text !== shown) say("dev-status", (shown = text));
+  };
+  for (;;) {
+    let wait = 1000;
+    try {
+      if (await browser.permissions.contains(ALL_PAGES)) {
+        const job = await (await fetch(`${RELAY}/job`)).json();
+        show("Accès accordé. Relais joint.");
+        if (job.id) await runDevJob(job);
+      } else {
+        show("Accès non accordé.");
+        wait = 3000;
+      }
+    } catch (err) {
+      show(`Accès accordé. Relais injoignable (${err?.message ?? err}).`); // not running, or refused
+      wait = 3000;
+    }
+    await pause(wait);
+  }
+}
+devLoop();
 });
 $("dev-revoke").addEventListener("click", async () => {
   await browser.permissions.remove(ALL_PAGES);
