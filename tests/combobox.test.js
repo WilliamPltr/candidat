@@ -125,3 +125,16 @@ test("react-select style fields: degree as the list words it, consent as an ackn
   const [departments] = planFill([boxes], profile);
   assert.deepEqual(departments.optionIndexes, [0, 1, 3], "every option with a keyword, the others left");
 });
+
+test("a search that finds nothing is given up on as soon as the list says so", async () => {
+  const { loadHtml } = await import("./helpers.js");
+  const win = loadHtml(`<label for="s">School</label><input id="s" role="combobox" aria-controls="menu"><div id="menu" role="listbox"></div>
+    <script>
+      const input = document.getElementById("s"), menu = document.getElementById("menu");
+      input.addEventListener("input", () => { menu.innerHTML = '<div class="no-options">No options</div>'; });
+    </script>`);
+  const { fillCombobox } = await import("../src/content/drivers/combobox.js");
+  const started = Date.now();
+  assert.equal(await fillCombobox(win.document.getElementById("s"), ["Alpha Polytechnique", "Alpha Paris", "Other"]), false);
+  assert.ok(Date.now() - started < 12000, `ten spellings tried quickly, took ${Date.now() - started} ms`);
+});

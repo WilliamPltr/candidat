@@ -146,9 +146,26 @@ function labelFor(el) {
 }
 
 // Title of the section: enclosing fieldset legend, else nearest heading before the field in DOM order.
+// Pages with no heading for a block often name it in the class of its container
+// ("education--date-container", "work-experience-item"): worth more than a distant heading.
+const SECTION_CLASS = [
+  [/(^|[\s_-])(education|educations|formation|formations|academic)([\s_-]|$)/i, "Education"],
+  [/(^|[\s_-])(employment|work[\s_-]?(history|experience)|experiences?|professional)([\s_-]|$)/i, "Work experience"],
+];
+function structuralSection(el) {
+  let depth = 0;
+  for (let node = el.parentElement; node && depth < 12; node = node.parentElement, depth++) {
+    const hints = `${node.getAttribute("class") ?? ""} ${node.id ?? ""} ${node.getAttribute("data-testid") ?? ""}`;
+    for (const [re, name] of SECTION_CLASS) if (re.test(hints)) return name;
+  }
+  return null;
+}
+
 function sectionFor(el, { skipLegend = false } = {}) {
   const legend = skipLegend ? null : el.closest("fieldset")?.querySelector(":scope > legend");
   if (legend) return clean(legend.textContent);
+  const hinted = structuralSection(el);
+  if (hinted) return hinted;
   const root = el.getRootNode();
   let found = null;
   for (const h of root.querySelectorAll(HEADING_SELECTOR)) {

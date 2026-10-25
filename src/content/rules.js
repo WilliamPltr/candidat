@@ -102,7 +102,7 @@ export const RULES = [
   { key: "education[0].expectedGraduation", patterns: [/\bexpected graduation\b/, /^graduation$/, /\bgraduation (date|year|month)\b/, /\b(date|year|month) of graduation\b/, /\bdate de diplome\b/, /\bannee de diplome\b/, /\bdate de fin d etudes\b/] },
   { key: "answers.startedUniversity", patterns: [/\bhave you (started|begun|commenced) (college|university|higher education)/, /\b(started|begun) (college|university)\b/, /\bavez vous commence (vos etudes|l universite)/] },
   { key: "education[0].school", not: QUESTION, patterns: [/\bschool\b/, /\buniversity\b/, /\bcollege\b/, /\becole\b/, /\buniversite\b/, /\binstitution\b/, /\betablissement\b/] },
-  { key: "education[0].degree", patterns: [/\bwhat (degree|qualification) are you (pursuing|studying|seeking|working)/, /^degree\b/, /\bdegree (type|level|title)\b/, /^diplome\b/, /\bqualification\b/] },
+  { key: "education[0].degree", patterns: [/\bwhat (degree|qualification) are you (currently |now |presently )?(pursuing|studying|seeking|working)/, /^degree\b/, /\bdegree (type|level|title)\b/, /^diplome\b/, /\bqualification\b/] },
   { key: "education[0].field", patterns: [/\bfield of study\b/, /\bmajor\b/, /\bdiscipline\b/, /\bspecialite\b/, /\bfiliere\b/, /\barea of study\b/, /\bcourse of study\b/, /\bsubject\b/] },
   { key: "education[0].gpaScaleMax", patterns: [/\bscale out of\b/, /\b(gpa|grade) (scale )?maximum\b/] },
   { key: "education[0].gpaScale", kinds: CHOICE, patterns: [/\b(result|grade|grading|gpa|score|marking) (scale|system|type)\b/, /\bechelle de notation\b/] },

@@ -41,6 +41,9 @@ async function comboboxOptions(el, { timeoutMs = 3000, pollMs = 100, previous = 
     const list = comboboxList(el);
     const options = list ? [...list.querySelectorAll(OPTION_SELECTOR)].filter((o) => o.getAttribute("aria-disabled") !== "true") : [];
     const signature = options.map((o) => o.textContent.trim()).join("|");
+    // The list says it found nothing ("No options", shown as text and not as an option): no need to
+    // wait for more, once it had a moment to answer.
+    if (!options.length && waited >= 300 && list && NO_RESULT.test(list.textContent.trim())) return [];
     // Still the previous list, unless it stays: two searches can give the same answer ("No Items.").
     if (previous !== null && signature === previous && waited < 1000) {
       last = null;

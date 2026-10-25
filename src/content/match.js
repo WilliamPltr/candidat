@@ -84,7 +84,8 @@ function schoolChoice(profile, key) {
   const own = [...tagsOf(entry.school), ...parts, ...tagsOf(entry.schoolAliases)];
   // Each school is the other's fallback: the fill never picks the same school for both blocks.
   const candidates = m[3] === "jointSchool" ? [...joint, ...own] : [...own, ...(m[2] === "0" ? joint : [])];
-  return { candidates: [...new Set(candidates)], exclude: tagsOf(entry.schoolExcludes).map(normalizeText) };
+  // "Other" last: a list that knows none of the school's names (a US list for a French school).
+  return { candidates: [...new Set([...candidates, "Other", "Autre"])], exclude: tagsOf(entry.schoolExcludes).map(normalizeText) };
 }
 export const excluded = (text, words) => (words ?? []).some((w) => w && new RegExp(`(^| )${w}( |$)`).test(normalizeText(text)));
 
