@@ -229,6 +229,28 @@ async function importDocument(slot, file) {
   say("docs-status", "Document enregistré.");
 }
 
+// --- Development trigger: access to every page, only on the user's click ---
+
+const ALL_PAGES = { origins: ["<all_urls>"] };
+
+async function showDevAccess() {
+  const granted = await browser.permissions.contains(ALL_PAGES);
+  say("dev-status", granted ? "Accès accordé." : "Accès non accordé.");
+  $("dev-grant").hidden = granted;
+  $("dev-revoke").hidden = !granted;
+}
+
+// permissions.request needs a user gesture: it is called straight from the click.
+$("dev-grant").addEventListener("click", async () => {
+  await browser.permissions.request(ALL_PAGES);
+  await showDevAccess();
+});
+$("dev-revoke").addEventListener("click", async () => {
+  await browser.permissions.remove(ALL_PAGES);
+  await showDevAccess();
+});
+showDevAccess();
+
 // --- Wiring ---
 
 $("save-btn").addEventListener("click", saveProfile);

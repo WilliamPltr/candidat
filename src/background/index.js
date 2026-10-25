@@ -1,6 +1,7 @@
 // Background script (event page): routes messages. LLM calls and cache arrive in phase 3.
 import { MSG } from "../shared/messages.js";
 import { STORAGE_KEYS, normalizeProfile } from "../shared/profile-schema.js";
+import { fromExtensionPage } from "../shared/sender.js";
 
 const CONTENT_ENTRY = "src/content/index.js";
 
@@ -35,8 +36,10 @@ async function getJobRegions() {
   return (await browser.storage.local.get("jobRegionByHost")).jobRegionByHost ?? {};
 }
 
-async function callContent(command, payload) {
-  const tabId = await activeTabId();
+// `tabId`: the tab an extension page named (the development trigger, see scripts/fill.js); the
+// active tab otherwise.
+async function callContent(command, payload, tabId = null) {
+  tabId ??= await activeTabId();
   const [result] = await browser.scripting.executeScript({
     target: { tabId },
     func: runInPage,
@@ -68,16 +71,19 @@ async function saveFixture() {
   return { filename, kilobytes: Math.round(snapshot.html.length / 1024) };
 }
 
-async function handle(message) {
+async function handle(message, sender) {
+  // Only a page of the extension may name the tab; from anything else the field is ignored.
+  const named = Number.isInteger(message.tabId) && fromExtensionPage(sender?.url, browser.runtime.getURL(""));
+  const namedTab = named ? message.tabId : null;
   try {
     if (message.type === MSG.FILL_PAGE) {
       const profile = await loadProfile();
       if (!profile) return { ok: false, error: "no-profile" };
-      const host = hostOf((await activeTab()).url);
+      const host = hostOf(named ? (await browser.tabs.get(namedTab)).url : (await activeTab()).url);
       const regions = await getJobRegions();
       const remembered = host ? regions[host] : null;
       const documents = (await browser.storage.local.get(STORAGE_KEYS.documents))[STORAGE_KEYS.documents] ?? null;
-      const report = await callContent("fillPage", { profile, overwrite: false, jobRegion: remembered?.region ?? null, documents });
+      const report = await callContent("fillPage", { profile, overwrite: false, jobRegion: remembered?.region ?? null, documents }, namedTab);
       // Remember a zone found on the page for the next steps of this site (a choice made by hand wins).
       if (host && report?.jobRegionDetected && !remembered?.manual) {
         regions[host] = { region: report.jobRegionDetected, manual: false };
@@ -110,6 +116,6 @@ async function handle(message) {
   return undefined;
 }
 
-browser.runtime.onMessage.addListener((message) => handle(message));
+browser.runtime.onMessage.addListener((message, sender) => handle(message, sender));
 
 console.log("Candidat: background ready");

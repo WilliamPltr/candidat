@@ -2,7 +2,7 @@
   "name": "candidat",
   "version": "0.1.0",
   "private": true,
-  "description": "Pré-remplit les formulaires de candidature. Usage personnel.",
+  "description": "Pr\u00e9-remplit les formulaires de candidature. Usage personnel.",
   "type": "module",
   "scripts": {
     "dev": "web-ext run --source-dir . --firefox=firefox --firefox-profile=$HOME/.candidat-firefox-profile --profile-create-if-missing --keep-profile-changes --pref=browser.download.folderList=2 --pref=browser.download.dir=$PWD/fixtures --pref=browser.download.useDownloadDir=true --start-url about:debugging#/runtime/this-firefox",
@@ -11,7 +11,8 @@
     "build": "web-ext build --source-dir . --ignore-files context/** fixtures/** tests/** scripts/** profile.json CLAUDE.md README.md package.json package-lock.json dist/** --artifacts-dir dist --overwrite-dest",
     "analyze": "node scripts/analyze-fixtures.js",
     "dev:debug": "web-ext run --source-dir . --firefox=firefox --firefox-profile=$HOME/.candidat-firefox-profile --profile-create-if-missing --keep-profile-changes --pref=browser.download.folderList=2 --pref=browser.download.dir=$PWD/fixtures --pref=browser.download.useDownloadDir=true --start-url about:debugging#/runtime/this-firefox --arg=--remote-debugging-port=9222",
-    "watch": "node scripts/watch.js"
+    "watch": "node scripts/watch.js",
+    "dev:fill": "node scripts/fill.js"
   },
   "devDependencies": {
     "jsdom": "^29.1.1",

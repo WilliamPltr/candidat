@@ -48,6 +48,18 @@
           <div class="actions"><span class="small" id="docs-status" role="status" aria-live="polite"></span></div>
         </div>
       </section>
+
+      <section class="win" aria-labelledby="dev-title">
+        <div class="titlebar" aria-hidden="true"><span class="box"></span><span class="spacer"></span><span class="title" id="dev-title">Pilotage de développement</span><span class="box"></span></div>
+        <div class="win-body">
+          <p class="small">Facultatif, désactivé par défaut. Permet à un script de développement (<code>npm run dev:fill</code>) de lancer « Remplir » sur un onglet sans ouvrir le popup. Il faut donner à l'extension l'accès à toutes les pages ; elle ne remplit que sur ordre d'une de ses propres pages, et ne clique jamais sur un bouton d'envoi.</p>
+          <div class="actions">
+            <span class="small" id="dev-status" role="status" aria-live="polite"></span>
+            <button type="button" class="btn" id="dev-revoke" hidden>Retirer l'accès</button>
+            <button type="button" class="btn default" id="dev-grant">Autoriser</button>
+          </div>
+        </div>
+      </section>
     </aside>
   </main>
   <script type="module" src="options.js"></script>

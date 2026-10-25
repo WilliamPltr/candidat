@@ -9,6 +9,7 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
+import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const PORT = process.env.BIDI_PORT ?? 9222;
@@ -82,13 +83,55 @@ function plain(v) {
   return `<${v.type}>`;
 }
 
+// The extension's address inside Firefox (a random id per profile), read from the dev profile.
+function extensionBase() {
+  const prefs = `${homedir()}/.candidat-firefox-profile/prefs.js`;
+  if (!existsSync(prefs)) return null;
+  const line = readFileSync(prefs, "utf8").split("\n").find((l) => l.includes("extensions.webextensions.uuids"));
+  const raw = /"extensions\.webextensions\.uuids",\s*"(.*)"\);/.exec(line ?? "")?.[1];
+  if (!raw) return null;
+  const uuid = JSON.parse(JSON.parse(`"${raw}"`))["candidat@local.dev"];
+  return uuid ? `moz-extension://${uuid}/` : null;
+}
+
+// The development trigger: runs "Remplir" on a tab, like the popup button, without touching the
+// tab itself. The options page, left open in a tab, is an extension page: it sends the message the
+// popup sends, naming the target tab (an extension page may; see src/shared/sender.js). Firefox
+// does not let BiDi navigate to an extension page, but code can run in one already open. Needs
+// the access granted in the options ("Pilotage de développement"). Fills only: never a click.
+async function devFill(urlFilter, contexts) {
+  const tabs = contexts.filter((c) => /^https?:/.test(c.url));
+  const tab = urlFilter ? tabs.find((c) => c.url.includes(urlFilter)) : tabs[tabs.length - 1];
+  if (!tab) throw new Error("Aucun onglet correspondant.");
+  const base = extensionBase();
+  const page = contexts.find((c) => base && c.url.startsWith(`${base}src/options/`));
+  if (!page) throw new Error("Ouvre la page d'options de l'extension dans un onglet (popup > Ouvrir les options) et laisse-la ouverte.");
+  const expression = `(async () => {
+    if (!(await browser.permissions.contains({ origins: ["<all_urls>"] }))) return { ok: false, error: "permission" };
+    const target = (await browser.tabs.query({})).find((t) => t.url === ${JSON.stringify(tab.url)});
+    if (!target) return { ok: false, error: "tab" };
+    const response = await browser.runtime.sendMessage({ type: "FILL_PAGE", tabId: target.id });
+    return { ...response, url: target.url };
+  })()`;
+  const r = await send("script.evaluate", { expression, target: { context: page.context }, awaitPromise: true, resultOwnership: "none" });
+  if (r.type === "exception") throw new Error(r.exceptionDetails.text);
+  return plain(r.result);
+}
+
 createServer(async (req, res) => {
+  // Only local scripts may use the relay. A web page can send a request to 127.0.0.1 too: those
+  // carry an Origin, and a rebinding attack carries another Host. Both are refused.
+  if (req.headers.origin || req.headers.host !== `127.0.0.1:${HTTP_PORT}`) {
+    res.statusCode = 403;
+    return res.end(JSON.stringify({ error: "Refusé." }));
+  }
   let body = "";
   for await (const chunk of req) body += chunk;
   try {
     const { command, expression, url, sandbox } = JSON.parse(body || "{}");
     const { contexts } = await send("browsingContext.getTree", {});
     if (command === "tabs") return res.end(JSON.stringify(contexts.map((c) => `${c.context}  ${c.url}`)));
+    if (command === "fill") return res.end(JSON.stringify({ result: await devFill(url, contexts) }));
     const tabs = contexts.filter((c) => /^https?:/.test(c.url));
     const tab = url ? tabs.find((c) => c.url.includes(url)) : tabs[tabs.length - 1];
     if (!tab) throw new Error("Aucun onglet correspondant.");
