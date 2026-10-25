@@ -82,7 +82,7 @@ function schoolChoice(profile, key) {
   // "Alpha & Beta Business School": "Alpha" on its own too (the partner part comes later).
   const parts = tagsOf(entry.school).flatMap((s) => s.split(/\s+(?:&|\/|\+|and|et)\s+/)).filter((s) => !joint.some((j) => normalizeText(j) === normalizeText(s)));
   const own = [...tagsOf(entry.school), ...parts, ...tagsOf(entry.schoolAliases)];
-  // Each school is the other's fallback: fill.js never picks the same school for both blocks.
+  // Each school is the other's fallback: the fill never picks the same school for both blocks.
   const candidates = m[3] === "jointSchool" ? [...joint, ...own] : [...own, ...(m[2] === "0" ? joint : [])];
   return { candidates: [...new Set(candidates)], exclude: tagsOf(entry.schoolExcludes).map(normalizeText) };
 }
@@ -756,7 +756,7 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
       || /^(diversity\.|identity\.gender$|secondary\.)/.test(resolved.key) || resolved.key === "answers.dataSharing"
       || /^languages\[\d+\]\.level$/.test(resolved.key);
     const choice = { key: resolved.key, candidates, boolean, ordered, exclude: entry.exclude };
-    // List opened by a button (Workday): its options are only known once open, fill.js picks then.
+    // List opened by a button (Workday): its options are only known once open, the list driver picks then.
     if (field.kind === "listbox") {
       entry.choice = choice;
       entry.status = read.inferred ? "review" : "filled";
@@ -767,7 +767,7 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
     entry.status = entry.optionIndex >= 0 && !read.inferred ? "filled" : "review";
     if (read.inferred) entry.note = read.note ?? "from-job-location";
     if (entry.optionIndex < 0) entry.note = "no-matching-option";
-    // Options loaded by a search (Select2 + AJAX): fill.js types the candidates in its search box,
+    // Options loaded by a search (Select2 + AJAX): the Select2 driver types the candidates in its search box,
     // and the entry takes `searchStatus` if one is found.
     if (entry.optionIndex < 0 && field.kind === "select" && field.searchable) {
       entry.search = [candidates.filter((c) => typeof c === "string" && c)];
@@ -799,7 +799,7 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
     return entry;
   }
 
-  // Combobox (text box + suggestion list, ARIA): fill.js types a term and clicks the matching suggestion.
+  // Combobox (text box + suggestion list, ARIA): the combobox driver types a term and clicks the matching suggestion.
   // Skills in a prompt that takes several values: the ones not chosen yet, one search each.
   if (field.kind === "combobox" && resolved.key === "skills") {
     const held = (field.currentValue ?? "").split(/\s*,\s*/).filter(Boolean);

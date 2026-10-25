@@ -25,11 +25,13 @@ const elementsOf = (field) => field.elements ?? [field.element];
 const SCHOOL_KEY = /^education\[\d+\]\.(school|jointSchool)$/;
 
 // One line per action for the debug recorder: which field, what for, in which pass. No value.
-function traceStep(pass, entry) {
+function traceStep(pass, entry, changed) {
   if (/jsdom/i.test(globalThis.window?.navigator?.userAgent ?? "")) return;
   try {
     const f = entry.field;
-    console.info(`[candidat-trace] ${JSON.stringify({ what: "step", pass, label: f.label?.slice(0, 80), kind: f.kind, key: entry.profileKey, note: entry.note })}`);
+    // outcome: kept (the page holds it), unverified (written, not kept), none (nothing written).
+    const outcome = changed ? "kept" : entry.unverified ? "unverified" : "none";
+    console.info(`[candidat-trace] ${JSON.stringify({ what: "step", pass, label: f.label?.slice(0, 80), kind: f.kind, key: entry.profileKey, note: entry.note, driver: entry.driver, outcome })}`);
   } catch {}
 }
 
@@ -113,8 +115,9 @@ async function refillLost(applied, profile, jobRegion, documents, { watchMs = 50
       const again = fresh.find((e) => e.field.element === entry.field.element) ?? fresh.find((e) => live && e.field.element === live)
         ?? fresh.find((e) => e.field.fieldId === entry.field.fieldId);
       if (!again || again.status === "skip" || again.status === "unknown") continue;
-      traceStep("repair", again);
-      if (await applyEntry(again, documents)) refilled.push({ before: entry, after: again });
+      const repaired = await applyEntry(again, documents);
+      traceStep("repair", again, repaired);
+      if (repaired) refilled.push({ before: entry, after: again });
     }
   }
   return refilled;
@@ -175,12 +178,14 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
       const taken = seen.filter((e) => e !== entry && SCHOOL_KEY.test(e.profileKey ?? "")).map((e) => e.chosen ?? e.field.currentValue).filter(Boolean);
       entry.exclude = [...(entry.exclude ?? []), ...taken.map(normalizeText)];
     }
-    traceStep("fill", entry);
     const changed = await applyEntry(entry, documents);
+    traceStep("fill", entry, changed);
     if (typeof changed === "string") entry.chosen = changed;
-    // A field that could not be written is downgraded so the user looks at it.
+    // A field that could not be written, or that the page did not keep, is downgraded so the user
+    // looks at it. One that was written but not kept stays watched: the page may take it later.
     if (entry.status === "filled" && !changed) entry.status = "review";
-    if (changed) applied.push({ entry, expected: expectedOf(entry) });
+    const touched = changed || entry.written;
+    if (touched) applied.push({ entry, expected: expectedOf(entry) });
     if (changed && entry.note === "replaced") report.replaced++;
     if (changed && entry.searchStatus) {
       entry.status = entry.searchStatus;
@@ -193,7 +198,7 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
     const timeoutMs = /^address\.(country|region)$/.test(entry.profileKey ?? "") ? 6000 : 1200;
     // A yes/no answer often shows or hides the block below it: let the page react, and read the
     // form again if fields appeared ("number of languages: 3" shows three language blocks).
-    if (changed && isChoice && !dependents.length) {
+    if (touched && isChoice && !dependents.length) {
       // Short: blocks that show up later are caught by the second pass, hidden ones by the cleanup.
       const before = visibleFieldCount();
       await sleep(60);
@@ -238,10 +243,10 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
         continue;
       }
       report.total++;
-      traceStep("second pass", entry);
       const changed = await applyEntry(entry, documents);
+      traceStep("second pass", entry, changed);
       if (entry.status === "filled" && !changed) entry.status = "review";
-      if (changed) applied.push({ entry, expected: expectedOf(entry) });
+      if (changed || entry.written) applied.push({ entry, expected: expectedOf(entry) });
       report[entry.status]++;
       markField(entry.field, entry.status);
     }

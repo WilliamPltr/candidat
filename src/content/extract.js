@@ -238,7 +238,7 @@ function describeSelect(el) {
   field.optionEls = real;
   const selected = el.selectedOptions[0];
   field.currentValue = selected && selected.value !== "" ? clean(selected.textContent) : null;
-  // Select2 widget: its options may only come from a search (AJAX), see fill.js.
+  // Select2 widget: its options may only come from a search (AJAX), see drivers/select2.js.
   field.searchable = Boolean(el.nextElementSibling?.classList?.contains("select2"));
   if (el.multiple) {
     field.multiple = true;

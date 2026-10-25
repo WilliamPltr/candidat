@@ -1,0 +1,108 @@
+// Driver: text inputs, text areas and rich-text editors (contenteditable).
+import { isEditable } from "../extract.js";
+import { KEY_DELAY_MS, enter, fire, inputEvent, key, leave, loose, setNativeValue, sleep, waitUntil } from "./events.js";
+
+// Long texts (descriptions, drafts) are inserted in one go, like a paste, to stay fast.
+const TYPE_MAX_LENGTH = 80;
+
+// Types the value character by character with key events, like a real keyboard (password managers
+// do the same): autocomplete widgets, masks and dependent fields react as they would to a human.
+// `paste`: in one go, whatever the length. `force`: focus events sent even if the page has the focus.
+export async function typeText(el, value, { blur = true, paste = false, force = false } = {}) {
+  if (isEditable(el)) return typeEditable(el, value, { force });
+  enter(el, { force });
+  fire(el, "focus");
+  if (el.value) {
+    setNativeValue(el, "");
+    inputEvent(el, "input", null, "deleteContentBackward");
+  }
+  if (paste || value.length > TYPE_MAX_LENGTH) {
+    inputEvent(el, "beforeinput", value, "insertFromPaste");
+    setNativeValue(el, value);
+    inputEvent(el, "input", value, "insertFromPaste");
+  } else {
+    let typed = "";
+    for (const char of value) {
+      key(el, "keydown", char);
+      key(el, "keypress", char);
+      inputEvent(el, "beforeinput", char, "insertText");
+      typed += char;
+      setNativeValue(el, typed);
+      inputEvent(el, "input", char, "insertText");
+      key(el, "keyup", char);
+      await sleep(KEY_DELAY_MS);
+    }
+  }
+  fire(el, "change");
+  if (!blur) return;
+  leave(el, { force });
+}
+
+// Rich-text editor: insertText goes through the editor's own input handling (Quill, ProseMirror,
+// Draft.js). Without execCommand, the text is set directly with an input event.
+function typeEditable(el, value, { force = false } = {}) {
+  const doc = el.ownerDocument;
+  el.focus?.();
+  const selection = doc.getSelection?.();
+  if (selection) {
+    selection.selectAllChildren(el);
+  }
+  let inserted = false;
+  try {
+    inserted = typeof doc.execCommand === "function" && doc.execCommand("insertText", false, value);
+  } catch {
+    inserted = false;
+  }
+  if (!inserted || el.textContent.trim() !== value.trim()) {
+    el.textContent = value;
+    inputEvent(el, "input", value, "insertText");
+  }
+  leave(el, { force });
+}
+
+const valueOf = (el) => (isEditable(el) ? el.textContent : el.value);
+const digits = (text) => String(text ?? "").replace(/\D/g, "");
+
+// What the page holds is the answer, give or take what it reformats: spaces and case, a phone
+// mask, a date shown another way, a text cut at its maximum length.
+export function sameText(held, wanted) {
+  const a = loose(held);
+  const b = loose(wanted);
+  if (!b) return true;
+  if (!a) return false;
+  if (a === b || a.startsWith(b) || b.startsWith(a)) return true;
+  if (digits(a).length >= 6 && digits(a) === digits(b)) return true;
+  const compact = (text) => text.replace(/[^a-z0-9]/g, "");
+  return compact(a) === compact(b);
+}
+
+// Portals that validate on blur (Workday) flag a field the page did not register: aria-invalid
+// stays "true" after the write, while it clears within a moment when the value was kept.
+const flaggedInvalid = (el) => el.getAttribute?.("aria-invalid") === "true";
+
+export const textDriver = {
+  name: "text",
+  detect: () => true, // the default: everything not claimed by a more specific driver
+  read: (field) => valueOf(field.element) || null,
+  options: () => null,
+
+  async write(entry) {
+    if (entry.value === null) return false;
+    await typeText(entry.field.element, entry.value);
+    return true;
+  },
+
+  async verify(entry) {
+    const el = entry.field.element;
+    if (!el.isConnected) return true; // the block went away with the page's next step
+    if (!sameText(valueOf(el), entry.value)) return false;
+    if (flaggedInvalid(el)) return waitUntil(() => !flaggedInvalid(el), 600);
+    return true;
+  },
+
+  // Second attempt: pasted in one go, with the focus events sent explicitly.
+  async retry(entry) {
+    await typeText(entry.field.element, entry.value, { paste: true, force: true });
+    return true;
+  },
+};

@@ -32,7 +32,9 @@ src/
     extract.js        # DOM -> FieldDescriptor[] (shadow DOM, groupes radio/cases, dates en plusieurs listes)
     match.js          # pipeline autocomplete -> type -> règles -> listes de pays ; valeurs et options
     rules.js          # dictionnaire de libellés FR/EN -> clé de profil
-    fill.js           # saisie touche par touche, listes, radios, cases, fichiers, attente des listes dépendantes
+    fill.js           # façade : réexporte applyEntry, typeText, fillFile, waitForDependents (le code est dans drivers/)
+    items.js          # blocs ajoutés un à un : langues (Oracle), expériences / formations / sites (Workday)
+    drivers/          # un pilote par widget, même contrat (voir « Pilotes de widgets »)
     highlight.js      # contours par statut + étiquettes « À vérifier » / « À compléter » (Shadow DOM)
     job-context.js    # zone du poste (EU / UK / Switzerland / US) lue dans la page
     capture.js        # snapshot nettoyé de la page pour fixtures/
@@ -146,7 +148,34 @@ Valeurs :
 
 Questions ouvertes (phase 6) : brouillon LLM, statut toujours `review`, jamais mis en cache comme valeur.
 
-## Remplissage (fill.js, content/index.js)
+## Pilotes de widgets (content/drivers/)
+Un fichier par type de widget. Chaque pilote répond aux mêmes questions :
+
+| Fonction | Rôle |
+|---|---|
+| `detect(entry)` | cette entrée du plan est-elle pour mon widget ? |
+| `read(field)` | ce que la page contient maintenant, tel qu'elle l'a enregistré |
+| `options(field)` | les choix connus sans interagir (`null` s'ils n'apparaissent qu'à l'usage) |
+| `write(entry, ctx)` | agir comme une personne ; un résultat vrai si quelque chose a été fait |
+| `verify(entry, résultat)` | relire : la page a-t-elle gardé la valeur ? |
+| `retry(entry, résultat)` | (facultatif) une seconde façon d'écrire, tentée une fois si `verify` échoue |
+
+`drivers/index.js` contient la liste (du plus spécifique au plus général) et `applyEntry` : choix du pilote, écriture, relecture, seconde tentative. Une valeur que la page n'a pas gardée n'est jamais comptée comme remplie : `applyEntry` renvoie `false`, `entry.written` reste vrai et `entry.unverified` aussi, l'appelant passe le champ en « À vérifier » et la surveillance de 5 s continue d'essayer.
+
+| Pilote | Widgets | Vérification |
+|---|---|---|
+| `text` | champs texte, zones de texte, éditeurs `contenteditable` | valeur relue (casse, espaces, masque de téléphone, troncature tolérés), `aria-invalid` doit retomber ; seconde tentative collée avec événements de focus explicites |
+| `native-select` | `<select>` ; attente des listes dépendantes (`waitForDependents`) | l'option choisie est sélectionnée, sur l'élément tel que la page le dessine maintenant |
+| `select2` | Select2, catalogue interrogé directement ou liste ouverte | une option est sélectionnée |
+| `combobox`, `combobox-multiple` | combobox ARIA, recherches Workday (Entrée, élément intérieur, Échap), compétences | la valeur choisie est celle de la boîte ou une pastille |
+| `listbox` | boutons qui ouvrent une liste (Workday), sous-listes | le bouton affiche un choix |
+| `radio` | boutons radio natifs et « pilules » ARIA | l'option est active (délai laissé aux pilules React) |
+| `checkbox`, `checkbox-group` | case seule, groupe de cases (jamais décochées) | case cochée après 150 ms, sur la case que la page redessine |
+| `file` | `<input type="file">` | le fichier relu porte le bon nom |
+
+Ajouter un widget = un fichier `drivers/xxx.js`, une ligne dans `DRIVERS`, une page dans `tests/pages/`, un test. Les événements sont créés et envoyés dans le contexte de la page (`events.js`), avec des événements de focus explicites quand la page n'a pas le focus (popup ouvert).
+
+## Remplissage (content/index.js)
 
 - Texte : saisie caractère par caractère (keydown, keypress, beforeinput, setter natif, input, keyup), puis `change` et un vrai `blur`. Au-delà de 80 caractères, insertion en une fois (comme un collage).
 - Listes : setter natif + `input`/`change` (Select2 et jQuery écoutent l'événement natif).
