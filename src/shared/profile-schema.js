@@ -167,6 +167,7 @@ export const TABS = [
           f("politicalContributions", "Dons ou bénévolat pour une campagne politique (toi ou ton conjoint)", "yesno", { default: false }),
           f("standardizedTests", "A passé le SAT, l'ACT ou un test américain", "yesno", { default: false }),
           f("outsideBusinessActivities", "Autres activités professionnelles en parallèle (conseil, conseil d'administration…)", "yesno"),
+          f("interestedDepartments", "Métiers qui m'intéressent (mots-clés ; toutes les options qui en contiennent un sont cochées)", "tags", { placeholder: "Quant, Risk, Research" }),
           f("considersMasters", "Envisage un master après le diplôme actuel", "yesno"),
           f("studyingAdditionalDegree", "Prépare un autre diplôme en parallèle", "yesno", { default: false }),
           f("previousUniversityEducation", "Autre formation universitaire antérieure", "yesno", { default: false }),

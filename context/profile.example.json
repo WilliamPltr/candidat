@@ -144,6 +144,7 @@
     "studyingAdditionalDegree": false,
     "previousUniversityEducation": false,
     "considersMasters": null,
+    "interestedDepartments": ["Quant", "Risk", "Research"],
     "canContactEmployer": true,
     "acceptConsents": null,
     "consentAiRecording": null,

@@ -86,3 +86,42 @@ test("joint degree in prompts: the school found first, never the same school twi
   assert.equal(b, null, "the partner school is taken: the second block stays empty rather than repeat it");
   assert.equal(win.document.getElementById("r").innerHTML, "", "the list is closed");
 });
+
+test("a fixed list opened by a click is read and chosen in, and given up on fast when nothing fits", async () => {
+  const { loadHtml } = await import("./helpers.js");
+  const win = loadHtml(`<label for="g">Expected graduation</label><input id="g" role="combobox" aria-controls="menu">
+    <div role="listbox" id="menu" hidden></div>
+    <script>
+      const input = document.getElementById("g"), menu = document.getElementById("menu");
+      input.addEventListener("mousedown", () => {
+        menu.hidden = false;
+        menu.innerHTML = ["Spring 2026", "Summer 2027", "Winter 2027"].map((t) => '<div role="option">' + t + '</div>').join("");
+        for (const o of menu.children) o.addEventListener("click", () => { input.dataset.chosen = o.textContent; menu.innerHTML = ""; menu.hidden = true; });
+      });
+      let typed = 0;
+      input.addEventListener("input", () => { typed++; window.typed = typed; });
+    </script>`);
+  const { fillCombobox } = await import("../src/content/drivers/combobox.js");
+  const input = win.document.getElementById("g");
+  assert.equal(await fillCombobox(input, ["Summer 2027", "2027"]), "Summer 2027");
+  assert.equal(input.dataset.chosen, "Summer 2027");
+  assert.equal(win.typed ?? 0, 0, "nothing was typed: the list was read");
+  const started = Date.now();
+  assert.equal(await fillCombobox(input, ["Autumn 2030"]), false, "not in the list");
+  assert.ok(Date.now() - started < 3000, "given up on without trying every spelling");
+  assert.equal(win.typed ?? 0, 0);
+});
+
+test("react-select style fields: degree as the list words it, consent as an acknowledgement, departments by keyword", async () => {
+  const { planFill } = await import("../src/content/match.js");
+  const combo = (label, options) => ({ fieldId: label, label, kind: "combobox", options: null, optionEls: [], required: true, section: null, currentValue: null, listed: options });
+  const profile = { education: [{ degree: "Bachelor of Science", degreePreferences: ["BSc"] }], answers: { acceptConsents: true, interestedDepartments: ["Quant", "Risk"] } };
+  const [degree, consent] = planFill([combo("What degree are you pursuing?"), combo("Please review the Privacy Notice and acknowledge/confirm.")], profile);
+  const { chooseOption } = await import("../src/content/match.js");
+  assert.equal(["Bachelors", "Masters", "PhD", "Other"][chooseOption(["Bachelors", "Masters", "PhD", "Other"], degree.choice)], "Bachelors");
+  assert.equal(["Acknowledge/Confirm"][chooseOption(["Acknowledge/Confirm"], consent.choice)], "Acknowledge/Confirm");
+  const boxes = { fieldId: "d", label: "In which department(s) are you interested in interning (select all that apply)?", kind: "checkboxes", required: true, section: null, currentValue: null,
+    options: ["Quantitative Strategies - Alpha", "Quantitative Strategies - Trading", "Investor Services", "Risk Management", "Legal/Compliance"], optionEls: [] };
+  const [departments] = planFill([boxes], profile);
+  assert.deepEqual(departments.optionIndexes, [0, 1, 3], "every option with a keyword, the others left");
+});

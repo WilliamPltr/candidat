@@ -245,16 +245,31 @@ async function showDevAccess() {
 $("dev-grant").addEventListener("click", async () => {
   await browser.permissions.request(ALL_PAGES);
   await showDevAccess();
+});
+$("dev-revoke").addEventListener("click", async () => {
+  await browser.permissions.remove(ALL_PAGES);
+  await showDevAccess();
+});
+showDevAccess();
 
 // While this page stays open and the access is granted, it asks the local debug relay (npm run
 // watch) whether `npm run dev:fill` wants a fill, and sends the message the popup sends, naming
 // the tab. Nothing else: no page content goes out, only the report's counts.
 const RELAY = "http://127.0.0.1:9333";
+// The background asks whether this page is alive (a reload of the extension leaves an inert copy).
+browser.runtime.onMessage.addListener((message) => (message?.type === MSG.DEV_PING ? Promise.resolve({ alive: true }) : undefined));
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function runDevJob({ id, tabUrl }) {
+async function runDevJob({ id, kind, tabUrl, profile: sent }) {
   let result;
   try {
+    if (kind === "profile") {
+      // The profile as an import would store it (unknown keys and defaults handled the same way).
+      const stored = normalizeProfile(sent);
+      await browser.storage.local.set({ [STORAGE_KEYS.profile]: stored });
+      await fetch(`${RELAY}/result`, { method: "POST", body: JSON.stringify({ id, result: { ok: true, saved: Object.keys(stored).length } }) });
+      return;
+    }
     const target = (await browser.tabs.query({})).find((t) => t.url === tabUrl);
     result = target
       ? { ...(await browser.runtime.sendMessage({ type: MSG.FILL_PAGE, tabId: target.id })), url: tabUrl }
@@ -291,12 +306,6 @@ async function devLoop() {
   }
 }
 devLoop();
-});
-$("dev-revoke").addEventListener("click", async () => {
-  await browser.permissions.remove(ALL_PAGES);
-  await showDevAccess();
-});
-showDevAccess();
 
 // --- Wiring ---
 

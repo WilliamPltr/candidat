@@ -86,6 +86,17 @@ function deepQuery(root, selector) {
   return found;
 }
 
+// An input a widget keeps for itself (react-select's required-flag input): invisible, no size.
+// Real layout only: a test DOM has no rectangles and nothing is skipped there. Files, boxes and
+// radios are often hidden behind a styled label on purpose and are never taken for technical.
+function isTechnicalInput(el) {
+  const type = (el.getAttribute?.("type") || "text").toLowerCase();
+  if (el.tagName !== "INPUT" || ["file", "checkbox", "radio"].includes(type)) return false;
+  const rects = el.getClientRects?.() ?? [];
+  if (rects.length && (rects[0].width < 2 || rects[0].height < 2)) return true;
+  return el.ownerDocument.defaultView?.getComputedStyle?.(el).opacity === "0";
+}
+
 export function isVisible(el) {
   if (typeof el.checkVisibility === "function") return el.checkVisibility({ visibilityProperty: true });
   return true;
@@ -319,6 +330,7 @@ export function extractFields(root = document) {
     const type = (el.getAttribute("type") || "text").toLowerCase();
     if (el.tagName === "INPUT" && SKIPPED_INPUT_TYPES.has(type)) continue;
     if (el.disabled || el.readOnly) continue;
+    if (isTechnicalInput(el)) continue;
     // The text box a list button keeps next to it (Workday): part of the button, not a field.
     if (el.tagName === "INPUT" && el.previousElementSibling?.matches?.('button[aria-haspopup="listbox"]')) continue;
     // Copies a page keeps for measuring (auto-growing text areas): hidden from assistive tech, never typed in.

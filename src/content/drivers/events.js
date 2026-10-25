@@ -5,6 +5,10 @@ export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const KEY_DELAY_MS = 4;
 
+// The pause between two keys, like a person typing. In a hidden tab nobody sees it and its timers
+// run once a second: no pause there.
+export const pace = (el) => (el.ownerDocument.hidden ? Promise.resolve() : sleep(KEY_DELAY_MS));
+
 export function win(el) {
   return el.ownerDocument.defaultView;
 }

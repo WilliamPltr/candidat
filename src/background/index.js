@@ -83,7 +83,14 @@ async function handle(message, sender) {
       const regions = await getJobRegions();
       const remembered = host ? regions[host] : null;
       const documents = (await browser.storage.local.get(STORAGE_KEYS.documents))[STORAGE_KEYS.documents] ?? null;
-      const report = await callContent("fillPage", { profile, overwrite: false, jobRegion: remembered?.region ?? null, documents }, namedTab);
+      // An event page is stopped after 30 seconds without an extension call; a long fill must not be.
+      const keepAlive = setInterval(() => browser.runtime.getPlatformInfo(), 10_000);
+      let report;
+      try {
+        report = await callContent("fillPage", { profile, overwrite: false, jobRegion: remembered?.region ?? null, documents }, namedTab);
+      } finally {
+        clearInterval(keepAlive);
+      }
       // Remember a zone found on the page for the next steps of this site (a choice made by hand wins).
       if (host && report?.jobRegionDetected && !remembered?.manual) {
         regions[host] = { region: report.jobRegionDetected, manual: false };
@@ -118,4 +125,45 @@ async function handle(message, sender) {
 
 browser.runtime.onMessage.addListener((message, sender) => handle(message, sender));
 
+// Development trigger (see scripts/fill.js): when the user granted access to every page in the
+// options ("Pilotage de développement"), the options page is kept open in a background tab, since
+// it is the page that talks to the local relay. At every start of this script (a reload of the
+// extension included) the page is called: no answer means the tab is the inert one of the previous
+// version, so it is reloaded; no tab at all, so one is opened. Without that access, nothing happens.
+// What it does is reported to the local relay when it runs, since a background console is out of reach.
+const devNote = (diag) => fetch("http://127.0.0.1:9333/result", { method: "POST", body: JSON.stringify({ id: 0, diag }) }).catch(() => {});
+
+// A page that was never shown does not run in Firefox: it is brought up for a moment, then the
+// tab the user was on is given back.
+async function showBriefly(tabId) {
+  const [previous] = await browser.tabs.query({ active: true, currentWindow: true });
+  await browser.tabs.update(tabId, { active: true });
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  if (previous && previous.id !== tabId) await browser.tabs.update(previous.id, { active: true });
+}
+
+async function keepDevPageOpen() {
+  try {
+    const granted = await browser.permissions.contains({ origins: ["<all_urls>"] });
+    if (!granted) return;
+    const url = browser.runtime.getURL("src/options/options.html");
+    const all = await browser.tabs.query({});
+    const open = all.filter((tab) => tab.url === url);
+    devNote(`${all.length} onglets vus, ${open.length} d'options`);
+    if (!open.length) {
+      const tab = await browser.tabs.create({ url, active: false });
+      devNote(`page d'options ouverte (onglet ${tab.id})`);
+      await showBriefly(tab.id);
+      return;
+    }
+    const alive = await browser.runtime.sendMessage({ type: MSG.DEV_PING }).then((r) => r?.alive === true, () => false);
+    devNote(alive ? "page d'options vivante" : `page d'options inerte, rechargée (${open.length} onglet)`);
+    if (alive) return;
+    await Promise.all(open.map((tab) => browser.tabs.reload(tab.id)));
+    await showBriefly(open[0].id);
+  } catch (err) {
+    devNote(`échec : ${err?.message ?? err}`);
+  }
+}
+keepDevPageOpen();
 console.log("Candidat: background ready");

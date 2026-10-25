@@ -103,9 +103,45 @@ let job = null; // { id, tabUrl, done, result }
 let lastPoll = 0;
 let nextJob = 1;
 
+// A page to test, opened in a tab (http or https only) and left alone: nothing is clicked in it. `settleMs`: time for a single-page app to draw its form.
+const opened = new Set();
+async function openTestPage(url, settleMs = 5000) {
+  if (!/^https?:\/\//.test(url)) throw new Error("Adresse http(s) attendue.");
+  // In the foreground: a hidden tab runs its timers once a second, which makes a fill crawl.
+  const { context } = await send("browsingContext.create", { type: "tab", background: false });
+  opened.add(context);
+  await send("browsingContext.navigate", { context, url, wait: "interactive" }).catch(() => {});
+  await new Promise((resolve) => setTimeout(resolve, settleMs));
+  // The address the page ended up on (redirects, a hash): the exact one, to target this tab.
+  const { contexts } = await send("browsingContext.getTree", { root: context });
+  return { context, url: contexts[0]?.url ?? url };
+}
+
+async function closeTestPage(context) {
+  opened.delete(context);
+  await send("browsingContext.close", { context }).catch(() => {});
+}
+
+// Hands the project's profile.json to the extension (npm run dev:profile): the options page stores it
+// like an import would. The profile goes from the disk to the extension on the loopback only.
+async function devProfile() {
+  if (Date.now() - lastPoll > 4000) throw new Error("La page d'options ne répond pas (elle s'ouvre toute seule après un rechargement ; patiente quelques secondes).");
+  if (job && !job.finished) throw new Error("Une demande est déjà en cours.");
+  const profile = JSON.parse(readFileSync(new URL("../profile.json", import.meta.url), "utf8"));
+  const mine = { id: nextJob++, kind: "profile", profile, finished: false, taken: false, waiter: null };
+  job = mine;
+  const outcome = await new Promise((resolve) => {
+    mine.waiter = resolve;
+    setTimeout(() => resolve({ ok: false, error: "délai dépassé" }), 30_000);
+  });
+  mine.finished = true;
+  return outcome;
+}
+
 async function devFill(urlFilter, contexts) {
   const tabs = contexts.filter((c) => /^https?:/.test(c.url));
-  const tab = urlFilter ? tabs.find((c) => c.url.includes(urlFilter)) : tabs[tabs.length - 1];
+  // An exact address wins over a part of one ("greenhouse" also matches the vendor's own site).
+  const tab = tabs.find((c) => c.url === urlFilter) ?? (urlFilter ? tabs.find((c) => c.url.includes(urlFilter)) : tabs[tabs.length - 1]);
   if (!tab) throw new Error("Aucun onglet correspondant.");
   if (Date.now() - lastPoll > 4000) {
     throw new Error("La page d'options ne répond pas : ouvre-la dans un onglet (popup > Ouvrir les options), clique Autoriser dans « Pilotage de développement », et laisse-la ouverte.");
@@ -140,8 +176,10 @@ createServer(async (req, res) => {
   for await (const chunk of req) body += chunk;
   if (fromOptionsPage) {
     lastPoll = Date.now();
-    if (req.url === "/job") return res.end(JSON.stringify(job && !job.finished && !job.taken ? ((job.taken = true), { id: job.id, tabUrl: job.tabUrl }) : {}));
-    const { id, result } = JSON.parse(body || "{}");
+    if (req.url === "/job") return res.end(JSON.stringify(job && !job.finished && !job.taken ? ((job.taken = true), { id: job.id, kind: job.kind, tabUrl: job.tabUrl, profile: job.profile }) : {}));
+    const { id, result, diag } = JSON.parse(body || "{}");
+    // A line of diagnostic from the extension (what the background did at its start).
+    if (diag) console.log(`[extension] ${diag}`);
     if (job && job.id === id) job.waiter?.(result ?? { ok: false, error: "pas de résultat" });
     return res.end("{}");
   }
@@ -149,7 +187,16 @@ createServer(async (req, res) => {
     const { command, expression, url, sandbox } = JSON.parse(body || "{}");
     const { contexts } = await send("browsingContext.getTree", {});
     if (command === "tabs") return res.end(JSON.stringify(contexts.map((c) => `${c.context}  ${c.url}`)));
+    if (command === "open") {
+      const page = await openTestPage(url);
+      return res.end(JSON.stringify({ result: page }));
+    }
+    if (command === "close") {
+      for (const context of [...opened]) await closeTestPage(context);
+      return res.end(JSON.stringify({ result: { closed: true } }));
+    }
     if (command === "fill") return res.end(JSON.stringify({ result: await devFill(url, contexts) }));
+    if (command === "profile") return res.end(JSON.stringify({ result: await devProfile() }));
     const tabs = contexts.filter((c) => /^https?:/.test(c.url));
     const tab = url ? tabs.find((c) => c.url.includes(url)) : tabs[tabs.length - 1];
     if (!tab) throw new Error("Aucun onglet correspondant.");

@@ -207,3 +207,11 @@ test("business groups: the box named in the job's title is ticked, the others ar
   assert.equal(credit.status, "skip");
   assert.equal(tech.status, "skip");
 });
+
+test("a free-text answer says N/A when the label asks for it, No otherwise", () => {
+  const field = (label) => ({ fieldId: label, label, kind: "text", options: null, optionEls: [], required: true, section: null, currentValue: null });
+  const p = { answers: { knowsSomeoneAtCompany: false } };
+  const [referred, related] = planFill([field("If you were referred by a Graham employee, please enter their name. If not, write N/A."), field("Are you related to anyone working for the firm?")], p);
+  assert.equal(referred.value, "N/A");
+  assert.equal(related.value, "No");
+});

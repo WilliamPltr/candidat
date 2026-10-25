@@ -1,7 +1,7 @@
 // Driver: ARIA comboboxes (a text box and a list of suggestions: Oracle, React selects) and
 // Workday prompts (type, Enter, choose among the results; "Type to Add Skills" takes several).
 import { isVisible } from "../extract.js";
-import { bestMatch, excluded } from "../match.js";
+import { bestMatch, chooseOption, excluded } from "../match.js";
 import { normalizeText } from "../../shared/normalize.js";
 import { key, leave, mouse, sleep, waitUntil } from "./events.js";
 import { typeText } from "./text.js";
@@ -99,10 +99,40 @@ function close(el) {
   leave(el);
 }
 
+// A list that opens on a click and holds its choices (react-select, Oracle's code list): read it
+// before typing anything. Returns the text chosen; `false` when the list is short, so complete, and
+// holds nothing that fits (typing would find nothing more); `null` when typing may still help.
+async function chooseListed(el, terms, exclude, choice, listedOut) {
+  el.focus?.();
+  mouse(el, "mousedown");
+  mouse(el, "mouseup");
+  mouse(el, "click");
+  const listed = await comboboxOptions(el, { timeoutMs: 700 });
+  if (!listed.length) return null;
+  const texts = listed.map((o) => o.textContent.trim());
+  listedOut?.push(...texts.slice(0, 20));
+  // With the entry's choice rules (yes/no answers, preference order, exclusions); else the terms.
+  const index = choice ? chooseOption(texts, choice) : bestMatch(texts.map((t) => (excluded(t, exclude) ? "" : t)), terms);
+  const text = index >= 0 ? texts[index] : null;
+  if (text && (await clickSuggestion(el, text))) {
+    close(el);
+    return text;
+  }
+  if (listed.length <= 60) {
+    close(el);
+    return false;
+  }
+  return null;
+}
+
 // Types each term until a suggestion matches one of them, then clicks it like a person would.
 // Returns the text chosen, or false.
-export async function fillCombobox(el, terms, exclude = [], { short = true } = {}) {
+export async function fillCombobox(el, terms, exclude = [], { short = true, choice = null, listedOut = null } = {}) {
   const initial = el.value ?? "";
+  if (short) {
+    const listed = await chooseListed(el, terms, exclude, choice, listedOut);
+    if (listed !== null) return listed;
+  }
   // `short: false` (one skill among many, in a box that may take free text): one clean name only.
   const queries = short ? comboboxQueries(terms) : [[terms[0], 0]];
   for (const [term, rank] of queries) {
@@ -161,7 +191,9 @@ export const comboboxDriver = {
 
   // The text chosen in the list.
   async write(entry) {
-    return fillCombobox(entry.field.element, entry.search[0], entry.exclude);
+    // What the list offered is kept for the trace: it shows why nothing fitted.
+    entry.listed = [];
+    return fillCombobox(entry.field.element, entry.search[0], entry.exclude, { choice: entry.choice, listedOut: entry.listed });
   },
 
   // The box holds what was chosen.

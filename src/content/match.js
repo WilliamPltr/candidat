@@ -94,8 +94,8 @@ function degreeCandidates(profile, prefix) {
   const forms = DEGREE_FORMS.filter(([re]) => texts.some((t) => re.test(normalizeText(t)))).flatMap(([, f]) => f);
   // Lists of degree levels ("Bachelor", "Master 1", "Licence"): the family of the degree, last.
   const family = texts.map(normalizeText).join(" ");
-  const levels = /\bbachelor|\bbsc\b|\bbeng\b|\bbba\b/.test(family) ? ["Bachelor", "Licence", "License"]
-    : /\bmaster|\bmsc\b|\bmba\b/.test(family) ? ["Master", "Master 2", "Mastère"] : [];
+  const levels = /\bbachelor|\bbsc\b|\bbeng\b|\bbba\b/.test(family) ? ["Bachelor", "Bachelors", "Bachelor's", "Bachelor’s", "Undergraduate", "Licence", "License"]
+    : /\bmaster|\bmsc\b|\bmba\b/.test(family) ? ["Master", "Masters", "Master's", "Master’s", "Graduate", "Master 2", "Mastère"] : [];
   return [...(Array.isArray(prefs) ? prefs : []), ...texts, ...forms, ...levels];
 }
 
@@ -659,6 +659,57 @@ function planFile(entry, documents) {
   return entry;
 }
 
+// The options a value can be written as, best first, for a choice among listed options (a select,
+// radio buttons, a list of suggestions): dates in the list's own format, degrees by preference,
+// gender and ethnicity as portals word them, a school under its other names... `ordered`: each
+// candidate is tried fully before the next. Sets `entry.exclude` (words that rule an option out).
+function buildCandidates(resolved, raw, field, profile, read, entry) {
+  const dated = isDateKey(resolved.key) ? dateCandidates(Array.isArray(raw) ? raw[0] : raw, field.label, field.name) : null;
+  let { candidates, boolean } = dated ? { candidates: dated, boolean: false } : toCandidates(raw);
+  candidates = synonyms(resolved.key, candidates);
+  if (/^languages\[\d+\]\.level$/.test(resolved.key)) candidates = levelCandidates(raw, getByKey(profile, resolved.key.replace("level", "cefr")));
+  if (/^education\[\d+\]\.degree$/.test(resolved.key)) candidates = degreeCandidates(profile, resolved.key.replace(/\.degree$/, ""));
+  const school = schoolChoice(profile, resolved.key);
+  if (school) {
+    candidates = school.candidates;
+    entry.exclude = school.exclude;
+  }
+  if (/^education\[\d+\]\.gpa$/.test(resolved.key)) candidates = gpaCandidates(raw, field.label);
+  // A field of study: the subject itself, each speciality of a double field, then broad families.
+  if (/^education\[\d+\]\.field$/.test(resolved.key)) {
+    const parts = String(raw).split(/\s*(?:&|\+|\/|,|\band\b|\bet\b)\s*/).filter(Boolean);
+    const families = FIELD_FAMILIES.filter(([re]) => re.test(normalizeText(raw))).flatMap(([, forms]) => forms);
+    candidates = [...new Set([String(raw), ...parts, ...families])];
+  }
+  if (resolved.key === "diversity.ethnicityPreferences") candidates = ethnicityCandidates(raw);
+  if (/^languages\[\d+\]\.language$/.test(resolved.key)) candidates = languageNames(raw, candidates, field);
+  if (/^experience\[\d+\]\.type$/.test(resolved.key)) candidates = [...candidates, ...(EMPLOYMENT_TYPES.find(([re]) => re.test(normalizeText(raw)))?.[1] ?? [])];
+  if (["identity.gender", "diversity.genderIdentity", "diversity.sexualOrientation", "diversity.pronouns"].includes(resolved.key)) {
+    candidates = [...candidates, ...(SELF_ID_FORMS[normalizeText(raw)] ?? [])];
+  }
+  // "Acknowledge/Confirm" in place of a yes: the consent worded as the portal words it.
+  if (resolved.key === "answers.acceptConsents" && raw === true) {
+    candidates = [...candidates, "Acknowledge/Confirm", "Acknowledge", "I acknowledge", "Confirm", "I confirm", "I agree", "I accept", "Agree", "Accept", "J'accepte", "J'ai lu et j'accepte"];
+  }
+  if (resolved.key === "diversity.disability" && raw === false) {
+    candidates = ["No, I do not have a disability", "No, I don't have a disability", "I do not have a disability", "No disability", "No", "Non"];
+    boolean = false;
+  }
+  if (resolved.key === "diversity.militaryService" && raw === false) {
+    candidates = ["No military service", "I am not a protected veteran", "I am not a veteran", "Not a veteran", "None", "No"];
+    boolean = false;
+  }
+  if (read.followUp) candidates = ["N/A", "Not applicable", "Non applicable", "No"];
+  // Lists of "states" for France hold either regions or departments: try both.
+  if (resolved.key === "address.region") candidates = [...candidates, ...toCandidates(getByKey(profile, "address.department") ?? []).candidates];
+  // Sources and degrees: candidates are a preference list, each one is tried fully before the
+  // next ("BSc" must find "BSc / BS" before the generic "BA" finds "BA").
+  const ordered = resolved.key === "answers.howDidYouHear" || /^education\[\d+\]\.(degree|studyLevel|degreeStatus|field|gpaScale|school|jointSchool)$/.test(resolved.key)
+    || /^(diversity\.|identity\.gender$|secondary\.)/.test(resolved.key) || resolved.key === "answers.dataSharing"
+    || /^languages\[\d+\]\.level$/.test(resolved.key);
+  return { candidates, boolean, ordered };
+}
+
 // Values the page already holds are often wrong: parsed from an old CV, or left by a previous
 // application. A field whose answer comes straight from the profile is rewritten when its value
 // differs; one already holding the same answer, or whose answer is a guess, is left alone.
@@ -718,45 +769,7 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
   }
 
   if (field.kind === "select" || field.kind === "radio" || field.kind === "listbox") {
-    const dated = isDateKey(resolved.key) ? dateCandidates(Array.isArray(raw) ? raw[0] : raw, field.label, field.name) : null;
-    let { candidates, boolean } = dated ? { candidates: dated, boolean: false } : toCandidates(raw);
-    candidates = synonyms(resolved.key, candidates);
-    if (/^languages\[\d+\]\.level$/.test(resolved.key)) candidates = levelCandidates(raw, getByKey(profile, resolved.key.replace("level", "cefr")));
-    if (/^education\[\d+\]\.degree$/.test(resolved.key)) candidates = degreeCandidates(profile, resolved.key.replace(/\.degree$/, ""));
-    const school = schoolChoice(profile, resolved.key);
-    if (school) {
-      candidates = school.candidates;
-      entry.exclude = school.exclude;
-    }
-    if (/^education\[\d+\]\.gpa$/.test(resolved.key)) candidates = gpaCandidates(raw, field.label);
-    // A field of study: the subject itself, each speciality of a double field, then broad families.
-    if (/^education\[\d+\]\.field$/.test(resolved.key)) {
-      const parts = String(raw).split(/\s*(?:&|\+|\/|,|\band\b|\bet\b)\s*/).filter(Boolean);
-      const families = FIELD_FAMILIES.filter(([re]) => re.test(normalizeText(raw))).flatMap(([, forms]) => forms);
-      candidates = [...new Set([String(raw), ...parts, ...families])];
-    }
-    if (resolved.key === "diversity.ethnicityPreferences") candidates = ethnicityCandidates(raw);
-    if (/^languages\[\d+\]\.language$/.test(resolved.key)) candidates = languageNames(raw, candidates, field);
-    if (/^experience\[\d+\]\.type$/.test(resolved.key)) candidates = [...candidates, ...(EMPLOYMENT_TYPES.find(([re]) => re.test(normalizeText(raw)))?.[1] ?? [])];
-    if (["identity.gender", "diversity.genderIdentity", "diversity.sexualOrientation", "diversity.pronouns"].includes(resolved.key)) {
-      candidates = [...candidates, ...(SELF_ID_FORMS[normalizeText(raw)] ?? [])];
-    }
-    if (resolved.key === "diversity.disability" && raw === false) {
-      candidates = ["No, I do not have a disability", "No, I don't have a disability", "I do not have a disability", "No disability", "No", "Non"];
-      boolean = false;
-    }
-    if (resolved.key === "diversity.militaryService" && raw === false) {
-      candidates = ["No military service", "I am not a protected veteran", "I am not a veteran", "Not a veteran", "None", "No"];
-      boolean = false;
-    }
-    if (read.followUp) candidates = ["N/A", "Not applicable", "Non applicable", "No"];
-    // Lists of "states" for France hold either regions or departments: try both.
-    if (resolved.key === "address.region") candidates = [...candidates, ...toCandidates(getByKey(profile, "address.department") ?? []).candidates];
-    // Sources and degrees: candidates are a preference list, each one is tried fully before the
-    // next ("BSc" must find "BSc / BS" before the generic "BA" finds "BA").
-    const ordered = resolved.key === "answers.howDidYouHear" || /^education\[\d+\]\.(degree|studyLevel|degreeStatus|field|gpaScale|school|jointSchool)$/.test(resolved.key)
-      || /^(diversity\.|identity\.gender$|secondary\.)/.test(resolved.key) || resolved.key === "answers.dataSharing"
-      || /^languages\[\d+\]\.level$/.test(resolved.key);
+    const { candidates, boolean, ordered } = buildCandidates(resolved, raw, field, profile, read, entry);
     const choice = { key: resolved.key, candidates, boolean, ordered, exclude: entry.exclude };
     // List opened by a button (Workday): its options are only known once open, the list driver picks then.
     if (field.kind === "listbox") {
@@ -781,7 +794,12 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
   if (field.kind === "checkboxes") {
     // Tick every option matching one of the profile values (each language, for example).
     const values = Array.isArray(raw) ? raw : [raw];
-    entry.optionIndexes = [...new Set(values.map((v) => pickOption(field.options, [String(v)], false)).filter((i) => i >= 0))];
+    // Interests given as keywords: every option holding one is ticked, not only the first.
+    const every = resolved.key === "answers.interestedDepartments";
+    const words = values.map((v) => normalizeText(String(v))).filter(Boolean);
+    entry.optionIndexes = every
+      ? field.options.map((o, i) => (words.some((w) => normalizeText(o).includes(w)) ? i : -1)).filter((i) => i >= 0)
+      : [...new Set(values.map((v) => pickOption(field.options, [String(v)], false)).filter((i) => i >= 0))];
     entry.status = entry.optionIndexes.length ? "filled" : "review";
     if (!entry.optionIndexes.length) entry.note = "no-matching-option";
     return entry;
@@ -813,16 +831,14 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
     return { ...entry, status: "filled", search: groups, multiple: true, note: "search" };
   }
   if (field.kind === "combobox") {
-    let terms = toCandidates(raw).candidates.filter((c) => typeof c === "string" && c);
-    if (/^languages\[\d+\]\.language$/.test(resolved.key)) terms = languageNames(raw, terms, field);
+    // The same candidates as for a native list (dates, degrees, gender, schools...): the driver
+    // reads the list the box opens and chooses in it with them, or types them as searches.
+    const built = buildCandidates(resolved, raw, field, profile, read, entry);
+    let terms = built.candidates.filter((c) => typeof c === "string" && c);
     // A joint name ("AlphaPolytechnique & Beta Business School"): each part can be the suggestion.
-    terms = [...terms, ...terms.flatMap((t) => t.split(/\s+(?:&|\/|\+|-|and|et)\s+/)).map((t) => t.trim())];
+    if (!built.ordered) terms = [...terms, ...terms.flatMap((t) => t.split(/\s+(?:&|\/|\+|-|and|et)\s+/)).map((t) => t.trim())];
     terms = [...new Set(terms.filter(Boolean))];
-    const school = schoolChoice(profile, resolved.key);
-    if (school) {
-      terms = school.candidates;
-      entry.exclude = school.exclude;
-    }
+    entry.choice = { key: resolved.key, candidates: built.candidates, boolean: built.boolean, ordered: built.ordered, exclude: entry.exclude };
     if (resolved.key === "identity.phoneCountryCode") {
       const country = getByKey(profile, "address.country");
       terms = [...terms, ...(isMissing(country) ? [] : [`${raw} (${country})`, country])];
@@ -844,7 +860,9 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
       return entry;
     }
   }
-  if (typeof first === "boolean") entry.value = first ? "Yes" : "No";
+  // "... If not, write N/A": the form says what an empty answer looks like.
+  if (first === false && /\b(n\/a|not applicable|non applicable)\b/i.test(field.label)) entry.value = "N/A";
+  else if (typeof first === "boolean") entry.value = first ? "Yes" : "No";
   else entry.value = String(first);
   entry.status = read.inferred ? "review" : "filled";
   return entry;

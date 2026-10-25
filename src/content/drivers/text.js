@@ -1,6 +1,6 @@
 // Driver: text inputs, text areas and rich-text editors (contenteditable).
 import { isEditable } from "../extract.js";
-import { KEY_DELAY_MS, enter, fire, inputEvent, key, leave, loose, setNativeValue, sleep, waitUntil } from "./events.js";
+import { enter, fire, inputEvent, key, leave, loose, pace, setNativeValue, waitUntil } from "./events.js";
 
 // Long texts (descriptions, drafts) are inserted in one go, like a paste, to stay fast.
 const TYPE_MAX_LENGTH = 80;
@@ -30,7 +30,7 @@ export async function typeText(el, value, { blur = true, paste = false, force = 
       setNativeValue(el, typed);
       inputEvent(el, "input", char, "insertText");
       key(el, "keyup", char);
-      await sleep(KEY_DELAY_MS);
+      await pace(el);
     }
   }
   fire(el, "change");

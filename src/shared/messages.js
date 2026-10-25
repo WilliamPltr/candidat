@@ -1,5 +1,6 @@
 // Message names exchanged between popup, background and content script.
 export const MSG = {
+  DEV_PING: "DEV_PING",         // background -> options page (development trigger): is it alive?
   FILL_PAGE: "FILL_PAGE",       // popup -> background (-> content script)
   CLEAR_MARKS: "CLEAR_MARKS",   // popup -> background (-> content script)
   GET_JOB_REGION: "GET_JOB_REGION", // popup -> background: zone of the job remembered for this site

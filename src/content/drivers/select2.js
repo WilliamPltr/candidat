@@ -3,7 +3,7 @@
 // box, wait for the results, release the mouse on the best one (Select2 selects on mouseup).
 // Never anything but the list's own elements.
 import { bestMatch } from "../match.js";
-import { KEY_DELAY_MS, dispatch, fire, inputEvent, key, makeEvent, mouse, setNativeValue, sleep, win } from "./events.js";
+import { dispatch, fire, inputEvent, key, makeEvent, mouse, pace, setNativeValue, sleep, win } from "./events.js";
 
 export function select2Container(el) {
   const next = el.nextElementSibling;
@@ -80,7 +80,7 @@ async function typeInSearch(search, term) {
     setNativeValue(search, search.value + char);
     inputEvent(search, "input", char, "insertText");
     key(search, "keyup", char);
-    await sleep(KEY_DELAY_MS);
+    await pace(search);
   }
 }
 

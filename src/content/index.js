@@ -31,7 +31,8 @@ function traceStep(pass, entry, changed) {
     const f = entry.field;
     // outcome: kept (the page holds it), unverified (written, not kept), none (nothing written).
     const outcome = changed ? "kept" : entry.unverified ? "unverified" : "none";
-    console.info(`[candidat-trace] ${JSON.stringify({ what: "step", pass, label: f.label?.slice(0, 80), kind: f.kind, key: entry.profileKey, note: entry.note, driver: entry.driver, outcome })}`);
+    const listed = entry.listed?.length ? entry.listed : undefined;
+    console.info(`[candidat-trace] ${JSON.stringify({ what: "step", pass, label: f.label?.slice(0, 80), kind: f.kind, key: entry.profileKey, note: entry.note, driver: entry.driver, outcome, listed })}`);
   } catch {}
 }
 
