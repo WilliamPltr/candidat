@@ -37,3 +37,18 @@ test("catalogue matching: synonyms first, whole words only, the shortest entry",
   assert.equal(pick("Bloomberg Terminal"), "Bloomberg");
   assert.equal(pick("Google Earth Engine"), null, "no entry about it: nothing rather than Google Standard SQL");
 });
+
+test("a list of tags with nothing left in its catalogue to add is complete, not a failure", async () => {
+  const win = loadPage("select2-search.html");
+  const profile = { skills: ["Excel", "Python", "Bloomberg Terminal"] };
+  const plan = () => planFill(extractFields(win.document), profile).find((e) => e.field.name === "skills[]");
+
+  const first = plan();
+  assert.equal(await applyEntry(first), true, "Python is added");
+  // Excel and Python are held now; Bloomberg Terminal is not in the catalogue.
+  const second = plan();
+  assert.ok(second.search, "Bloomberg Terminal is still to look for");
+  assert.equal(await applyEntry(second), "complete");
+  assert.equal(second.unverified, false);
+  assert.deepEqual([...win.document.getElementById("skills").selectedOptions].map((o) => o.text), ["Microsoft Excel", "Python"]);
+});

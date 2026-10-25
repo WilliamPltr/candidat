@@ -189,7 +189,10 @@ export const select2Driver = {
 
   async write(entry) {
     const added = await fillSelect2Search(entry.field.element, entry.search, { multiple: Boolean(entry.field.multiple) });
-    return added > 0 ? added : false;
+    if (added > 0) return added;
+    // A list of tags (skills): nothing left to add means everything its catalogue knows is
+    // there already; what it does not know is not an error.
+    return entry.field.multiple && entry.field.element.selectedOptions.length > 0 ? "complete" : false;
   },
 
   // Something is selected now, and it came from the list (the value written is what the page holds).
