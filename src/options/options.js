@@ -271,9 +271,18 @@ async function runDevJob({ id, kind, tabUrl, profile: sent }) {
       return;
     }
     const target = (await browser.tabs.query({})).find((t) => t.url === tabUrl);
-    result = target
-      ? { ...(await browser.runtime.sendMessage({ type: MSG.FILL_PAGE, tabId: target.id })), url: tabUrl }
-      : { ok: false, error: "tab" };
+    if (!target) result = { ok: false, error: "tab" };
+    else {
+      // A tab that is not shown runs its timers once a second, which makes a fill crawl: the target is
+      // shown while it is filled, and the tab the user was on is given back after.
+      const [previous] = await browser.tabs.query({ active: true, currentWindow: true });
+      if (!target.active) await browser.tabs.update(target.id, { active: true });
+      try {
+        result = { ...(await browser.runtime.sendMessage({ type: MSG.FILL_PAGE, tabId: target.id })), url: tabUrl };
+      } finally {
+        if (previous && previous.id !== target.id) await browser.tabs.update(previous.id, { active: true });
+      }
+    }
   } catch (err) {
     result = { ok: false, error: String(err?.message ?? err) };
   }
