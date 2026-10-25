@@ -671,6 +671,8 @@ function sameAnswer(field, entry) {
   if (field.kind === "select" || field.kind === "radio") return normalizeText(field.options[entry.optionIndex]) === current;
   const planned = normalizeText(entry.value);
   if (planned === current) return true;
+  // "1" shown for the "01" written (a month): the same number.
+  if (/^\d+$/.test(planned) && /^\d+$/.test(current)) return Number(planned) === Number(current);
   // "06 00 00 00 00" = "+33 6 00 00 00 00" = "0600000000": same national number.
   if (field.kind === "tel" || /^identity\.phone$/.test(entry.profileKey ?? "")) return digits(entry.value).slice(-9) === digits(field.currentValue).slice(-9);
   return false;

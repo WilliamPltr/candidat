@@ -85,3 +85,14 @@ test("nothing is written for an entry that is neither filled nor to review", asy
   assert.equal(input.value, "");
   assert.equal(entry.written, false);
 });
+
+test("a month shown as 1 is the 01 that was written, in the check and in the replacement test", async () => {
+  const { sameText } = await import("../src/content/drivers/text.js");
+  const { planFill } = await import("../src/content/match.js");
+  assert.equal(sameText("1", "01"), true);
+  assert.equal(sameText("2026", "2026"), true);
+  assert.equal(sameText("9", "10"), false, "a different number is a different answer");
+  const field = { fieldId: "m", label: "From (Month)", name: "startDate-dateSectionMonth-input", kind: "text", options: null, optionEls: [], required: true, section: "Work Experience", currentValue: "1" };
+  const [entry] = planFill([field], { experience: [{ startDate: "2026-01" }] });
+  assert.equal(entry.status, "skip", "already right: not rewritten");
+});

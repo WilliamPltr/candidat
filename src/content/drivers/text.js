@@ -70,6 +70,8 @@ export function sameText(held, wanted) {
   const b = loose(wanted);
   if (!b) return true;
   if (!a) return false;
+  // "1" and "01": the same month, number or year.
+  if (/^\d+$/.test(a) && /^\d+$/.test(b)) return Number(a) === Number(b);
   if (a === b || a.startsWith(b) || b.startsWith(a)) return true;
   if (digits(a).length >= 6 && digits(a) === digits(b)) return true;
   const compact = (text) => text.replace(/[^a-z0-9]/g, "");
