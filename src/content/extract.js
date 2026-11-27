@@ -150,6 +150,25 @@ function textWithoutControls(node) {
   return text;
 }
 
+const GENERIC_FILE_LABEL = /^(file[- _]?input|no file selected|choose files?\*?|browse|attach|upload|aucun fichier( s[ée]lectionn[ée])?|parcourir)$/i;
+
+const FILE_WIDGET_TEXT = /\b(choose files?|no file selected|browse|drag and drop|aucun fichier|parcourir)\b/i;
+
+// A file input whose own text is generic: the question sits in front of its widget ("Resume*" in a
+// paragraph before the upload block). Walk up, reading the previous siblings, skipping widget text.
+function fileQuestion(el) {
+  let node = el;
+  for (let depth = 0; depth < 5 && node; depth++, node = node.parentElement) {
+    if (node.tagName === "FORM") break;
+    for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling) {
+      if (holdsField(prev)) return "";
+      const t = textWithoutControls(prev);
+      if (t && t.length <= 120 && !GENERIC_FILE_LABEL.test(clean(t)) && !FILE_WIDGET_TEXT.test(t)) return t;
+    }
+  }
+  return "";
+}
+
 function labelFor(el) {
   const root = el.getRootNode();
   // aria-labelledby names the control before any <label> (accessible name order): Oracle's
@@ -177,7 +196,8 @@ function labelFor(el) {
     if (t) return t;
   }
   const aria = squash(el.getAttribute("aria-label"));
-  if (aria) return aria;
+  // "file-input" is a developer's name for the control (BambooHR), not what the page asks for.
+  if (aria && !(el.type === "file" && GENERIC_FILE_LABEL.test(aria))) return aria;
   const structural = structuralLabel(el);
   if (structural) return structural;
   const type = (el.getAttribute("type") || "").toLowerCase();
@@ -321,6 +341,10 @@ function describe(el, kind) {
       if (title && /^(attach|upload|choose file|browse|joindre|parcourir|choisir un fichier)?$/i.test(clean(base.label))) base.label = title;
       if (group.getAttribute("aria-required") === "true" || REQUIRED_MARK.test(squash(title))) base.required = true;
     }
+  }
+  if (kind === "file" && (!clean(base.label) || GENERIC_FILE_LABEL.test(clean(base.label)))) {
+    const q = fileQuestion(el);
+    if (q) base.label = q;
   }
   if (REQUIRED_MARK.test(squash(base.label)) || markedRequired(el)) base.required = true;
   const root = el.getRootNode();
