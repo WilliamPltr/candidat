@@ -467,6 +467,8 @@ function expectedDateFormat(field) {
   if (field.inputType === "date") return "YYYY-MM-DD";
   if (field.inputType === "month") return "YYYY-MM";
   const hint = `${field.placeholder ?? ""} ${field.pattern ?? ""}`.toUpperCase();
+  // "dd mon yyyy" (BambooHR): day, abbreviated month name, year.
+  if (/\b(DD|JJ)\W*(MON|MMM)\W*(YYYY|AAAA)/.test(hint)) return "DD MON YYYY";
   if (/DD\W*MM\W*(YYYY|AAAA)/.test(hint) || /JJ\W*MM\W*(YYYY|AAAA)/.test(hint)) return "DD/MM/YYYY";
   if (/MM\W*DD\W*(YYYY|AAAA)/.test(hint)) return "MM/DD/YYYY";
   if (/(YYYY|AAAA)\W*MM\W*DD/.test(hint)) return "YYYY-MM-DD";
@@ -500,9 +502,11 @@ export function formatDate(raw, field) {
     review = true;
   }
   const needsDay = format.includes("DD");
-  const needsMonth = format.includes("MM");
+  const needsMonth = format.includes("MM") || format.includes("MON");
   if ((needsMonth && !date.m) || (needsDay && !date.d)) review = true;
+  const mon = MONTHS_EN[Number(date.m ?? "1") - 1];
   const value = format
+    .replace("MON", `${mon[0].toUpperCase()}${mon.slice(1, 3)}`)
     .replace("YYYY", date.y)
     .replace("MM", date.m ?? "01")
     .replace("DD", date.d ?? "01");

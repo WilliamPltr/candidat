@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Candidat",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Pré-remplit les formulaires de candidature. Usage personnel.",
   "browser_specific_settings": {
     "gecko": {
