@@ -72,7 +72,7 @@ test("generalization set 1 (other portals)", () => {
   ["Are you considering taking a Masters?", S, "answers.considersMasters"], ["Do you plan to pursue an MBA?", S, "answers.considersMasters"], ["Name of your university", T, "education[0].school"],
   ["Have you ever been interviewed by Rothschild & Co?", S, "answers.previouslyApplied"], ["Have you previously applied to Goldman Sachs?", S, "answers.previouslyApplied"],
   ["Do you currently hold, or have you held in the past five years, a position with a government or regulatory entity?", S, "answers.governmentOfficial"],
-  ["Do you knowingly have any connections to anyone that is currently a Client of Rothschild & Co?", S, "answers.knowsSomeoneAtCompany"], ["Are you at least 18 years of age?", S, null],
+  ["Do you knowingly have any connections to anyone that is currently a Client of Rothschild & Co?", S, "answers.knowsSomeoneAtCompany"], ["Are you at least 18 years of age?", S, "answers.over18"],
   ["Do you have a relative who works for the company?", S, "answers.knowsSomeoneAtCompany"],
   ["Do you have any non-compete or non-solicitation agreements?", S, null],
   // SmartRecruiters / Taleo / Oracle

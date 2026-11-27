@@ -11,3 +11,5 @@ fixtures/*.md
 fixtures/*_files/
 !fixtures/README.md
 .env
+credentials*.json
+test-results/

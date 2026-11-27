@@ -38,10 +38,10 @@ async function getJobRegions() {
 
 // `tabId`: the tab an extension page named (the development trigger, see scripts/fill.js); the
 // active tab otherwise.
-async function callContent(command, payload, tabId = null) {
+async function callContent(command, payload, tabId = null, frameId = null) {
   tabId ??= await activeTabId();
   const [result] = await browser.scripting.executeScript({
-    target: { tabId },
+    target: { tabId, ...(frameId === null ? {} : { frameIds: [frameId] }) },
     func: runInPage,
     args: [browser.runtime.getURL(CONTENT_ENTRY), command, payload ?? null],
   });
@@ -62,11 +62,14 @@ async function saveFixture() {
   const snapshot = await callContent("capturePage");
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
   const filename = `generic-${safeName(snapshot.host)}-${stamp}.html`;
-  const url = URL.createObjectURL(new Blob([snapshot.html], { type: "text/html" }));
+  // Chromium service workers do not expose URL.createObjectURL.
+  const blobUrl = typeof URL.createObjectURL === "function";
+  const url = blobUrl ? URL.createObjectURL(new Blob([snapshot.html], { type: "text/html" }))
+    : `data:text/html;charset=utf-8,${encodeURIComponent(snapshot.html)}`;
   try {
     await browser.downloads.download({ url, filename, saveAs: false, conflictAction: "uniquify" });
   } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    if (blobUrl) setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
   return { filename, kilobytes: Math.round(snapshot.html.length / 1024) };
 }
@@ -75,6 +78,9 @@ async function handle(message, sender) {
   // Only a page of the extension may name the tab; from anything else the field is ignored.
   const named = Number.isInteger(message.tabId) && fromExtensionPage(sender?.url, browser.runtime.getURL(""));
   const namedTab = named ? message.tabId : null;
+  // Explicit frame targeting is available only to the trusted extension test runner.
+  // The popup keeps its current-page behavior; no automatic filling of unrelated iframes.
+  const namedFrame = named && Number.isInteger(message.frameId) && message.frameId >= 0 ? message.frameId : null;
   try {
     if (message.type === MSG.FILL_PAGE) {
       const profile = await loadProfile();
@@ -87,7 +93,9 @@ async function handle(message, sender) {
       const keepAlive = setInterval(() => browser.runtime.getPlatformInfo(), 10_000);
       let report;
       try {
-        report = await callContent("fillPage", { profile, overwrite: false, jobRegion: remembered?.region ?? null, documents }, namedTab);
+        report = await callContent("fillPage", { profile, overwrite: false,
+          jobRegion: remembered?.manual ? remembered.region : null,
+          fallbackJobRegion: remembered?.manual ? null : remembered?.region ?? null, documents }, namedTab, namedFrame);
       } finally {
         clearInterval(keepAlive);
       }
@@ -165,5 +173,5 @@ async function keepDevPageOpen() {
     devNote(`échec : ${err?.message ?? err}`);
   }
 }
-keepDevPageOpen();
+if (browser.runtime.getURL("").startsWith("moz-extension://")) keepDevPageOpen();
 console.log("Candidat: background ready");

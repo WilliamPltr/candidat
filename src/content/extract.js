@@ -1,4 +1,5 @@
 // Turns the DOM into FieldDescriptor[] (see ARCHITECTURE.md). Walks open shadow roots.
+import { uploadedFileName } from "./upload-state.js";
 
 const SKIPPED_INPUT_TYPES = new Set(["hidden", "submit", "button", "image", "reset"]);
 const FIELD_SELECTOR = "input, textarea, select";
@@ -9,7 +10,7 @@ export const isEditable = (el) => el.matches?.(EDITABLE_SELECTOR) ?? false;
 const OTHER_FIELD = 'input:not([type="hidden"]), textarea, select';
 const holdsField = (node) => node.matches(OTHER_FIELD) || Boolean(node.querySelector(OTHER_FIELD));
 // Section titles. Legends only count for the fields inside their fieldset (see sectionFor).
-const HEADING_SELECTOR = "h1, h2, h3, h4";
+const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6, [role="heading"], [data-test="section-title"]';
 
 const squash = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
 const REQUIRED_MARK = /\s*[*\u2731]+\s*$/;
@@ -17,6 +18,11 @@ const REQUIRED_MARK = /\s*[*\u2731]+\s*$/;
 const PLACEHOLDER_TAIL = /\s*(s[ée]lectionner une option|select an option|choose an option|please select|choose one\.*)\s*$/i;
 // The text of a list button before anything is chosen.
 const PLACEHOLDER_ONLY = /^(select( one)?|choose( one)?|s[ée]lectionner( une option)?|choisir|--+|please select)\W*$/i;
+export const isPlaceholderOption = (option) => option.value === "" || option.disabled || !squash(option.textContent)
+  || PLACEHOLDER_ONLY.test(squash(option.textContent)) || /^(not specified|non renseign[ée])$/i.test(squash(option.textContent));
+const mandatoryLabel = (el) => Boolean(el && (REQUIRED_CLASS.test(el.className ?? "")
+  || /\b(the field .+ is|this field is) mandatory\b/i.test(el.title ?? "")
+  || el.querySelector('img[class*="mandatory" i], img[class*="required" i], img[alt="Required" i], [aria-label="Required" i], [data-asterisk="true"]')));
 const clean = (text) => squash(text).replace(REQUIRED_MARK, "").replace(PLACEHOLDER_TAIL, "").replace(REQUIRED_MARK, "").trim();
 
 // Part of a date split into several controls ("Start Date": Month / Year).
@@ -92,6 +98,9 @@ function deepQuery(root, selector) {
 function isTechnicalInput(el) {
   const type = (el.getAttribute?.("type") || "text").toLowerCase();
   if (el.tagName !== "INPUT" || ["file", "checkbox", "radio"].includes(type)) return false;
+  // Segmented date editors keep a tiny input under the visible year/month/day display.
+  // It is the accessible spinbutton, not a measuring/required-flag implementation input.
+  if (["spinbutton", "combobox"].includes(el.getAttribute("role"))) return false;
   const rects = el.getClientRects?.() ?? [];
   if (rects.length && (rects[0].width < 2 || rects[0].height < 2)) return true;
   return el.ownerDocument.defaultView?.getComputedStyle?.(el).opacity === "0";
@@ -102,13 +111,43 @@ export function isVisible(el) {
   return true;
 }
 
+// A selected react-select clears/hides its search input and draws the value beside it.
+// Read that display, or Workday's selected pills, before falling back to the input value.
+export function comboboxSelections(el) {
+  const multi = el.closest('[data-automation-id="multiSelectContainer"]');
+  if (multi) return [...multi.querySelectorAll('[data-automation-id="selectedItem"]')].map(p => clean(p.textContent)).filter(Boolean);
+  for (let node = el.parentElement, depth = 0; node && depth < 4; node = node.parentElement, depth++) {
+    if (node === el.ownerDocument.body || node.tagName === "FORM") break;
+    if (node.querySelectorAll('[role="combobox"]').length > 1) break;
+    const tags = [...node.querySelectorAll('[class*="multi-value__label"], [class*="multiValueLabel"]')];
+    if (tags.length) return tags.map(p => clean(p.textContent)).filter(Boolean);
+    const selected = node.querySelector('[class*="single-value"], [class*="singleValue"]');
+    if (selected) return [clean(selected.textContent)].filter(Boolean);
+    if (node.classList.contains("select__value-container")) return [];
+  }
+  return null;
+}
+export function comboboxValue(el) {
+  const selected = comboboxSelections(el);
+  return selected === null ? el.value || null : selected.join(", ") || null;
+}
+
 // Text of an element without the form controls it contains (a wrapping <label> includes its own input).
 function textWithoutControls(node) {
   const copy = node.cloneNode(true);
   // Widgets drawn over a <select> (Select2) print the current choice or a placeholder: not label text.
   // Icons carry a fallback text ("SVGs not supported by this browser"): not label text either.
   copy.querySelectorAll(`${FIELD_SELECTOR}, script, style, svg, .select2-container, .select2`).forEach((n) => n.remove());
-  return squash(copy.textContent);
+  copy.querySelectorAll('.sr-only, .visually-hidden').forEach(n => { if (/^required\.?$/i.test(squash(n.textContent))) n.remove(); });
+  const text = squash(copy.textContent);
+  // A rich legend can contain a whole privacy notice followed by the actual question.
+  // Its last paragraph is a usable label only when it explicitly ends with a question mark.
+  if (text.length > 600) {
+    const paragraphs = [...copy.querySelectorAll("p")].map((p) => squash(p.textContent)).filter(Boolean);
+    const last = paragraphs.at(-1);
+    if (last && last.length <= 500 && /\?\s*$/.test(last)) return last;
+  }
+  return text;
 }
 
 function labelFor(el) {
@@ -129,6 +168,11 @@ function labelFor(el) {
   }
   const wrapping = el.closest("label");
   if (wrapping) {
+    const title = wrapping.querySelector(".application-label");
+    if (title && !title.contains(el) && wrapping.querySelectorAll(FIELD_SELECTOR).length === 1) {
+      const t = textWithoutControls(title);
+      if (t) return t;
+    }
     const t = textWithoutControls(wrapping);
     if (t) return t;
   }
@@ -163,8 +207,20 @@ function structuralSection(el) {
 }
 
 function sectionFor(el, { skipLegend = false } = {}) {
-  const legend = skipLegend ? null : el.closest("fieldset")?.querySelector(":scope > legend");
-  if (legend) return clean(legend.textContent);
+  const ownLegend = box => [...box.querySelectorAll("legend")].find(l => l.closest("fieldset") === box);
+  let first = true;
+  for (let box = el.closest("fieldset"); box; box = box.parentElement?.closest("fieldset")) {
+    const legend = ownLegend(box);
+    if (!(skipLegend && first) && clean(legend?.textContent)) return clean(legend.textContent);
+    first = false;
+    // Some forms split one titled section across adjacent fieldsets with empty legends.
+    if (legend && !clean(legend.textContent)) {
+      for (let prev = box.previousElementSibling; prev?.tagName === "FIELDSET"; prev = prev.previousElementSibling) {
+        const title = clean(ownLegend(prev)?.textContent);
+        if (title) return title;
+      }
+    }
+  }
   const hinted = structuralSection(el);
   if (hinted) return hinted;
   const root = el.getRootNode();
@@ -173,7 +229,7 @@ function sectionFor(el, { skipLegend = false } = {}) {
     if (h.compareDocumentPosition(el) & 4 /* DOCUMENT_POSITION_FOLLOWING */) found = h;
     else break;
   }
-  return found ? clean(found.textContent) : null;
+  return found ? clean(found.textContent) : root.host ? sectionFor(root.host) : null;
 }
 
 function cssPath(el) {
@@ -245,7 +301,37 @@ function describe(el, kind) {
     section: sectionFor(el),
     currentValue: null,
   };
+  // Readonly pickers can use a tiny required input as their form-validation surrogate.
+  if (kind === "combobox") {
+    for (let node = el.parentElement, depth = 0; node && depth < 5; node = node.parentElement, depth++) {
+      if (node.tagName === "FORM" || node === el.ownerDocument.body) break;
+      if (node.querySelectorAll('[role="combobox"]').length > 1) break;
+      if (node.querySelector('input[required][aria-hidden="true"]')) { base.required = true; break; }
+    }
+  }
+  // Upload widgets often name the group "Resume/CV" and the input merely "Attach".
+  // Only inherit a group's accessible name/required flag when it owns exactly one upload.
+  if (kind === "file") {
+    const group = el.closest('[role="group"][aria-labelledby], fieldset');
+    if (group && group.querySelectorAll('input[type="file"]').length === 1) {
+      const root = el.getRootNode();
+      const ids = group.getAttribute("aria-labelledby")?.split(/\s+/) ?? [];
+      const title = ids.map((id) => root.getElementById?.(id)?.textContent ?? "").join(" ").trim()
+        || group.querySelector(":scope > legend")?.textContent;
+      if (title && /^(attach|upload|choose file|browse|joindre|parcourir|choisir un fichier)?$/i.test(clean(base.label))) base.label = title;
+      if (group.getAttribute("aria-required") === "true" || REQUIRED_MARK.test(squash(title))) base.required = true;
+    }
+  }
   if (REQUIRED_MARK.test(squash(base.label)) || markedRequired(el)) base.required = true;
+  const root = el.getRootNode();
+  const labels = [...root.querySelectorAll("label[for]")].filter((l) => Boolean(el.id && l.htmlFor === el.id) || Boolean(base.name && l.htmlFor === base.name));
+  // Older portals mark only the label (mandatory image/title), never input.required.
+  if (labels.some(mandatoryLabel)) base.required = true;
+  const phoneGroup = el.closest("fieldset");
+  if (/^(country|pays)$/i.test(clean(base.label)) && phoneGroup?.querySelectorAll('input[type="tel"]').length === 1
+    && /phone|telephone|téléphone/i.test(`${phoneGroup.className} ${phoneGroup.querySelector("legend")?.textContent ?? ""}`)) {
+    base.autocomplete = "tel-country-code";
+  }
   base.label = clean(base.label);
   // "Month" inside a fieldset titled "Start Date *": the field is "Start Date (Month)", and its
   // section is the heading above the fieldset.
@@ -262,16 +348,16 @@ function describe(el, kind) {
 
 function describeSelect(el) {
   const field = describe(el, "select");
-  const real = [...el.options].filter((o) => o.value !== "" && !o.disabled);
+  const real = [...el.options].filter((o) => !isPlaceholderOption(o));
   field.options = real.map((o) => clean(o.textContent));
   field.optionEls = real;
   const selected = el.selectedOptions[0];
-  field.currentValue = selected && selected.value !== "" ? clean(selected.textContent) : null;
+  field.currentValue = selected && !isPlaceholderOption(selected) ? clean(selected.textContent) : null;
   // Select2 widget: its options may only come from a search (AJAX), see drivers/select2.js.
   field.searchable = Boolean(el.nextElementSibling?.classList?.contains("select2"));
   if (el.multiple) {
     field.multiple = true;
-    field.selected = [...el.selectedOptions].map((o) => clean(o.textContent));
+    field.selected = [...el.selectedOptions].filter((o) => !isPlaceholderOption(o)).map((o) => clean(o.textContent));
   }
   return field;
 }
@@ -284,7 +370,7 @@ function describeAriaGroup(group) {
   const root = group.getRootNode();
   const labelledBy = (group.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean).map((id) => root.getElementById?.(id)?.textContent ?? "").join(" ");
   const raw = squash(group.getAttribute("aria-label")) || squash(labelledBy) || neighbourText(group);
-  const row = group.closest('[class*="input-row"], .form-group, fieldset') ?? group.parentElement;
+  const row = group.closest('.input-row, .form-group, fieldset') ?? group.parentElement;
   const field = {
     fieldId: row?.getAttribute("data-qa") || group.id || cssPath(group),
     element: radios[0],
@@ -316,9 +402,10 @@ function describeGroup(inputs, kind) {
   const radios = inputs;
   const first = radios[0];
   const field = describe(first, kind);
-  const group = first.closest('fieldset, [role="radiogroup"]');
+  const group = first.closest('fieldset, [role="radiogroup"], [role="group"]');
   const labelledBy = group?.getAttribute("aria-labelledby")?.split(/\s+/).map((id) => first.getRootNode().getElementById?.(id)?.textContent ?? "").join(" ");
-  const legend = group?.querySelector(":scope > legend")?.textContent || group?.getAttribute("aria-label") || labelledBy
+  const question = group?.querySelector(":scope > legend, :scope > label[for]");
+  const legend = group?.querySelector(":scope > legend")?.textContent || group?.getAttribute("aria-label") || labelledBy || question?.textContent
     || group?.closest("fieldset")?.querySelector(":scope > legend")?.textContent;
   // Without a legend, the question sits above the list of options.
   const container = first.closest("ul, ol") ?? first.parentElement;
@@ -329,13 +416,58 @@ function describeGroup(inputs, kind) {
   field.elements = radios;
   const checked = field.options.filter((_, i) => radios[i].checked);
   field.currentValue = checked.length ? checked.join(", ") : null;
-  field.required = radios.some((r) => r.required);
+  const requiredOwner = first.closest('[aria-required="true"]');
+  field.required = field.required || radios.some((r) => r.required || r.getAttribute("aria-required") === "true")
+    || REQUIRED_MARK.test(squash(legend)) || mandatoryLabel(question)
+    || Boolean(question && [...question.querySelectorAll("label")].some(mandatoryLabel))
+    || Boolean(group && requiredOwner && group.contains(requiredOwner));
   return field;
+}
+
+// Checkboxes can have distinct names but share one explicit question (a fieldset/ARIA group).
+// Do not merge groups that also contain text fields, nested questions or repeated identical labels.
+function checkboxQuestion(el) {
+  // Unnamed business-group boxes retain the existing job-title keyword matching path.
+  if (!el.name) return null;
+  const group = el.closest('fieldset, [role="group"]');
+  if (!group || !group.querySelector(':scope > legend, :scope > label[for]') && !group.hasAttribute("aria-labelledby")) return null;
+  const controls = [...group.querySelectorAll(FIELD_SELECTOR)].filter((e) => e.type !== "hidden");
+  if (controls.length < 2 || controls.some((e) => e.type !== "checkbox" || e.closest('fieldset, [role="group"]') !== group)) return null;
+  if (new Set(controls.map((e) => clean(labelFor(e)))).size < 2) return null;
+  return group;
+}
+
+// A binary choice may be two toggle buttons plus a hidden implementation checkbox.
+// Only Yes/No sibling pairs qualify; buttons capable of submitting a form are excluded.
+function binaryButtons(root) {
+  const groups = new Set(deepQuery(root, 'button[aria-pressed]').map((b) => b.parentElement));
+  return [...groups].map((group) => {
+    const buttons = [...group.querySelectorAll('button')];
+    if (buttons.length !== 2 || buttons.some((b) => !b.hasAttribute("aria-pressed") || b.disabled || !isVisible(b)
+      || (b.type === "submit" && b.form))) return null;
+    const words = buttons.map((b) => clean(b.textContent).toLowerCase());
+    if (!words.includes("yes") || !words.includes("no")) {
+      if (!words.includes("oui") || !words.includes("non")) return null;
+    }
+    const input = group.querySelector('input[type="checkbox"]');
+    const field = describe(input ?? group, "radio");
+    if (!field.label) return null;
+    const question = input ? [...input.getRootNode().querySelectorAll("label[for]")].find((l) => l.htmlFor === input.name) : null;
+    field.required ||= REQUIRED_CLASS.test(question?.className ?? "");
+    field.element = buttons[0];
+    field.elements = buttons;
+    field.optionEls = buttons;
+    field.options = buttons.map((b) => clean(b.textContent));
+    field.currentValue = buttons.find((b) => b.getAttribute("aria-pressed") === "true")?.textContent.trim() ?? null;
+    return { field, input };
+  }).filter(Boolean);
 }
 
 export function extractFields(root = document) {
   const fields = [];
   const groups = new Map(); // "radio:name" / "checkbox:name" -> inputs, in DOM order
+  const binary = binaryButtons(root);
+  const binaryInputs = new Set(binary.map((b) => b.input).filter(Boolean));
   for (const el of deepQuery(root, `${FIELD_SELECTOR}, ${EDITABLE_SELECTOR}`)) {
     if (isEditable(el)) {
       // Only the outer editor: its paragraphs are editable too.
@@ -346,9 +478,12 @@ export function extractFields(root = document) {
       continue;
     }
     const type = (el.getAttribute("type") || "text").toLowerCase();
+    if (binaryInputs.has(el)) continue;
     if (el.tagName === "INPUT" && SKIPPED_INPUT_TYPES.has(type)) continue;
-    if (el.disabled || el.readOnly) continue;
+    if (el.disabled || el.readOnly && el.getAttribute("role") !== "combobox") continue;
     if (isTechnicalInput(el)) continue;
+    // Select2 search inputs implement the select already extracted, not another profile field.
+    if (el.classList.contains("select2-search__field")) continue;
     // The text box a list button keeps next to it (Workday): part of the button, not a field.
     if (el.tagName === "INPUT" && el.previousElementSibling?.matches?.('button[aria-haspopup="listbox"]')) continue;
     // Copies a page keeps for measuring (auto-growing text areas): hidden from assistive tech, never typed in.
@@ -356,8 +491,9 @@ export function extractFields(root = document) {
     // File inputs are often visually hidden but still the real control, so they skip the visibility check.
     if (type !== "file" && !isVisible(el)) continue;
 
-    if (type === "radio" || (type === "checkbox" && el.name)) {
-      const groupKey = `${type}:${el.getRootNode() === document ? "" : "shadow:"}${el.name || cssPath(el)}`;
+    const checkboxGroup = type === "checkbox" ? checkboxQuestion(el) : null;
+    if (type === "radio" || (type === "checkbox" && (el.name || checkboxGroup))) {
+      const groupKey = checkboxGroup ?? `${type}:${el.getRootNode() === document ? "" : "shadow:"}${el.name || cssPath(el)}`;
       let group = groups.get(groupKey);
       if (!group) {
         group = Object.assign([], { type });
@@ -371,13 +507,17 @@ export function extractFields(root = document) {
     if (kind === "select") fields.push(describeSelect(el));
     else {
       const field = describe(el, kind);
+      // Legacy suggestion widgets display free text but require a separate catalogue ID.
+      // Their full-page selector belongs to the test pilot, not the filling engine.
+      const catalogueId = el.classList?.contains("sugInput-input") && el.id ? el.ownerDocument.getElementById(`${el.id}-hidden`) : null;
+      if (catalogueId) {
+        field.catalogSelection = true;
+        field.catalogSelected = Boolean(catalogueId.value && catalogueId.value !== "-1");
+      }
       if (kind === "checkbox") field.currentValue = el.checked ? "true" : null;
-      else if (kind === "file") field.currentValue = el.files?.[0]?.name ?? null;
-      else if (el.getAttribute("data-uxi-widget-type") === "selectinput") {
-        // The prompt's value is the chosen item, not the text left in its search box.
-        const chosen = [...(el.closest('[data-automation-id="multiSelectContainer"]')?.querySelectorAll('[data-automation-id="selectedItem"]') ?? [])];
-        field.currentValue = chosen.map((c) => clean(c.textContent)).filter(Boolean).join(", ") || null;
-      } else field.currentValue = el.value ? el.value : null;
+      else if (kind === "file") field.currentValue = uploadedFileName(el) ?? el.files?.[0]?.name ?? null;
+      else if (kind === "combobox") field.currentValue = comboboxValue(el);
+      else field.currentValue = field.catalogSelection && !field.catalogSelected ? null : el.value || null;
       fields.push(field);
     }
   }
@@ -386,11 +526,13 @@ export function extractFields(root = document) {
     if (button.disabled || !isVisible(button) || button.closest("header, nav, [role=menubar], [role=toolbar]")) continue;
     const field = describe(button, "listbox");
     // "Select One Required" is the button's own text: the question is the field's legend or label.
-    if (!field.label || PLACEHOLDER_ONLY.test(field.label.replace(/\s*required$/i, ""))) {
+    if (!field.label || PLACEHOLDER_ONLY.test(field.label.replace(/\s*required$/i, ""))
+      || clean(field.label.replace(/\s*required$/i, "")) === clean(button.textContent)) {
       const box = button.closest("fieldset, [data-automation-id^='formField'], .form-group");
       const legend = box?.querySelector("legend, label");
-      field.label = clean(legend?.textContent ?? "");
-      if (REQUIRED_MARK.test(squash(legend?.textContent ?? ""))) field.required = true;
+      field.label = clean(legend ? textWithoutControls(legend) : "");
+      if (REQUIRED_MARK.test(squash(legend?.textContent ?? "")) || mandatoryLabel(legend)
+        || legend && /\brequired$/i.test(button.getAttribute("aria-label") ?? "")) field.required = true;
     }
     if (!field.label) continue;
     const text = clean(button.textContent);
@@ -401,6 +543,7 @@ export function extractFields(root = document) {
     if (group.querySelector('input[type="radio"]') || !group.querySelector('[role="radio"]') || !isVisible(group)) continue;
     fields.push(describeAriaGroup(group));
   }
+  fields.push(...binary.map((b) => b.field));
   const described = fields.flatMap((f) => {
     if (!Array.isArray(f)) return f;
     // Same name, same label in each block ("I currently work here" once per experience): separate boxes.

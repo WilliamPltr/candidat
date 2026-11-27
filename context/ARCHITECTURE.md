@@ -30,6 +30,8 @@ src/
   content/
     index.js          # point d'entrée : extract -> match -> fill -> highlight, seconde passe, surveillance
     extract.js        # DOM -> FieldDescriptor[] (shadow DOM, groupes radio/cases, dates en plusieurs listes)
+    availability.js   # disponibilités explicites, questions de mois/durée/temps plein
+    upload-state.js   # pièce traitée : nom et référence distante du widget
     match.js          # pipeline autocomplete -> type -> règles -> listes de pays ; valeurs et options
     rules.js          # dictionnaire de libellés FR/EN -> clé de profil
     fill.js           # façade : réexporte applyEntry, typeText, fillFile, waitForDependents (le code est dans drivers/)
@@ -145,6 +147,9 @@ Valeurs :
 - Dates : format déduit du type, du placeholder ou du libellé (mois / année seuls) ; sans indice, JJ/MM/AAAA ou MM/AAAA en `review`.
 - Choix dans une liste : égalité, puis mots entiers (option la plus courte), puis inclusion. Pour les listes à préférence ordonnée (sources de candidature, diplôme, diversité), chaque candidat est essayé entièrement avant le suivant, sans inclusion inverse.
 - Sources de candidature : jamais une option traçable (événement, salon, cooptation...).
+- Spécialités de catalogue : égalité sur les matières explicites ou familles reconnues, sans spécialisation ajoutée par simple mot commun. Une famille plus large reste À vérifier après écriture et aux passes suivantes. Les recherches combobox/Select2 appliquent le même contrat de choix et les mêmes exclusions.
+- Combobox React : ne pas utiliser Entrée pour lancer une recherche lorsque cette touche accepte en réalité le premier résultat surligné. Les prompts Workday qui recherchent sur Entrée restent pris en charge.
+- Zone du poste : une offre multi-régions reste ambiguë, sans reprise d’une ancienne zone automatique du même domaine. Le choix manuel de région ou un bureau explicitement choisi désambiguïse ; une adresse personnelle ne le fait pas.
 
 Questions ouvertes (phase 6) : brouillon LLM, statut toujours `review`, jamais mis en cache comme valeur.
 
@@ -217,3 +222,16 @@ Ajouter un widget = un fichier `drivers/xxx.js`, une ligne dans `DRIVERS`, une p
 - `unknown` : contour fraise en pointillés + étiquette "À compléter", seulement pour un champ obligatoire
 - `ignored` : champ facultatif non reconnu, laissé sans repère et hors des compteurs
 Couleurs exactes dans DESIGN.md. Le surlignage est retirable via "Effacer les repères".
+
+## Contrats vérifiés pendant la campagne du 25 octobre
+
+Le moteur de remplissage reste identique dans les deux navigateurs ; les lanceurs et manifestes de test sont séparés. Un pilote de champ ne peut confirmer une valeur que s’il relit le contrôle vivant ou son remplacement. Une liste fermée, un contrôle retiré ou un tag sans rapport ne prouvent pas le succès. Les tags sélectionnés sont exclus des listes de suggestions. Le repli d’école Other reste à vérifier ; un catalogue texte + identifiant caché exige une sélection réelle, son changement de page relève du pilote externe.
+
+Les messages issus des options peuvent cibler une iframe précise de l’onglet identifié. Le popup conserve son ciblage habituel ; aucun remplissage implicite de toutes les frames. Pour la zone d’autorisation : choix manuel explicite, sinon détection de l’offre courante, sinon dernière zone automatique mémorisée.
+
+
+### Enrichissements de validation
+
+Les questions de stage utilisent `availability.js` : données indépendantes, bornes explicites, interprétations restant À vérifier. Le salaire est associé à une devise et une période précises ; les clés de profil n’ont pas de nouveau défaut. Les langues nommées utilisent leur entrée de profil et donnent priorité au CECR explicite sur les adjectifs des options.
+
+Les widgets de pièce traitée peuvent vider FileList. `upload-state.js` reconnaît un nom associé à une référence HTTP(S) non supprimée dans le widget observé ; le pilote attend un nouveau reçu, puis l’extraction reconnaît le document conservé. Aucun reçu ou contenu de fichier ne figure dans les rapports de matching. Le téléphone utilise une comparaison commune avec indicatif (`shared/phone.js`) avant toute comparaison numérique ; les formats national/international incertains restent à vérifier sans réécriture.

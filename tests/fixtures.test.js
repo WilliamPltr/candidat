@@ -48,7 +48,9 @@ test("lever.co", { skip: !LEVER }, () => {
   const withConsent = planFill(extractFields(document), consentProfile, { jobRegion: "EU" });
   const ai = find(withConsent, /AI notetakers/);
   assert.equal(ai.field.options[ai.optionIndex], "Yes, I consent");
-  assert.equal(find(withConsent, /has my consent to contact me/).status, "filled");
+  const marketing = find(withConsent, /has my consent to contact me/);
+  assert.equal(marketing.profileKey, "answers.consentMarketing");
+  assert.equal(marketing.status, "unknown", "general privacy consent does not opt into future job contacts");
   assert.equal(heard.field.options[heard.optionIndex], "Palantir Website", "company website synonym");
 });
 

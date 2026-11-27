@@ -44,6 +44,25 @@ test("a value the page drops is not reported as filled: written but unverified",
   assert.equal(entry.unverified, true, "the caller marks it for review and keeps watching it");
 });
 
+for (const asynchronous of [false, true]) {
+  test(`a ${asynchronous ? "rejected" : "throwing"} verification leaves the written value unverified`, async (t) => {
+    const win = loadHtml('<input id="a">');
+    const entry = textEntry(win.document.getElementById("a"), "Alex");
+    const driver = driverFor(entry);
+    const fail = () => { throw new Error("verification unavailable"); };
+    const check = t.mock.method(driver, "verify", asynchronous ? async () => fail() : fail);
+    const retry = t.mock.method(driver, "retry", () => assert.fail("a broken check must not trigger another write"));
+    t.mock.method(console, "warn", () => {});
+
+    assert.equal(await applyEntry(entry), false);
+    assert.equal(entry.field.element.value, "Alex", "the existing write is preserved");
+    assert.equal(entry.written, true);
+    assert.equal(entry.unverified, true, "the caller must ask for review");
+    assert.equal(check.mock.callCount(), 1);
+    assert.equal(retry.mock.callCount(), 0);
+  });
+}
+
 test("a write the page dropped is retried once another way (pasted)", async () => {
   // A form that ignores typed characters but takes a paste, as a masked field can.
   const win = loadHtml('<input id="a"><script>document.getElementById("a").addEventListener("input", (e) => { if (e.inputType === "insertText") e.target.value = ""; });</script>');

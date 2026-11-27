@@ -1,6 +1,7 @@
 // Driver: text inputs, text areas and rich-text editors (contenteditable).
 import { isEditable } from "../extract.js";
-import { enter, fire, inputEvent, key, leave, loose, pace, setNativeValue, waitUntil } from "./events.js";
+import { enter, fire, inputEvent, key, leave, loose, pace, setNativeValue, waitUntil, liveElement } from "./events.js";
+import { samePhone } from "../../shared/phone.js";
 
 // Long texts (descriptions, drafts) are inserted in one go, like a paste, to stay fast.
 const TYPE_MAX_LENGTH = 80;
@@ -72,7 +73,7 @@ export function sameText(held, wanted) {
   if (!a) return false;
   // "1" and "01": the same month, number or year.
   if (/^\d+$/.test(a) && /^\d+$/.test(b)) return Number(a) === Number(b);
-  if (a === b || a.startsWith(b) || b.startsWith(a)) return true;
+  if (a === b) return true;
   if (digits(a).length >= 6 && digits(a) === digits(b)) return true;
   const compact = (text) => text.replace(/[^a-z0-9]/g, "");
   return compact(a) === compact(b);
@@ -85,7 +86,7 @@ const flaggedInvalid = (el) => el.getAttribute?.("aria-invalid") === "true";
 export const textDriver = {
   name: "text",
   detect: () => true, // the default: everything not claimed by a more specific driver
-  read: (field) => valueOf(field.element) || null,
+  read: (field) => { const el = liveElement(field.element); return el ? valueOf(el) || null : null; },
   options: () => null,
 
   async write(entry) {
@@ -95,16 +96,20 @@ export const textDriver = {
   },
 
   async verify(entry) {
-    const el = entry.field.element;
-    if (!el.isConnected) return true; // the block went away with the page's next step
-    if (!sameText(valueOf(el), entry.value)) return false;
+    const el = liveElement(entry.field.element);
+    if (!el) return false;
+    const expected = el.maxLength > 0 ? entry.value.slice(0, el.maxLength) : entry.value;
+    const matches = entry.profileKey === "identity.phone" ? samePhone(valueOf(el), expected, entry.phoneCountryCode) : sameText(valueOf(el), expected);
+    if (!matches) return false;
     if (flaggedInvalid(el)) return waitUntil(() => !flaggedInvalid(el), 600);
     return true;
   },
 
   // Second attempt: pasted in one go, with the focus events sent explicitly.
   async retry(entry) {
-    await typeText(entry.field.element, entry.value, { paste: true, force: true });
+    const el = liveElement(entry.field.element);
+    if (!el) return false;
+    await typeText(el, entry.value, { paste: true, force: true });
     return true;
   },
 };

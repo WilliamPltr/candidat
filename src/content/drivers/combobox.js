@@ -1,6 +1,6 @@
 // Driver: ARIA comboboxes (a text box and a list of suggestions: Oracle, React selects) and
 // Workday prompts (type, Enter, choose among the results; "Type to Add Skills" takes several).
-import { isVisible } from "../extract.js";
+import { isVisible, comboboxValue, comboboxSelections } from "../extract.js";
 import { bestMatch, chooseOption, excluded } from "../match.js";
 import { normalizeText } from "../../shared/normalize.js";
 import { key, leave, mouse, sleep, waitUntil } from "./events.js";
@@ -56,13 +56,19 @@ async function comboboxOptions(el, { timeoutMs = 3000, pollMs = 100, previous = 
 }
 
 const pillsOf = (el) => [...(el.closest('[data-automation-id="multiSelectContainer"]')?.querySelectorAll('[data-automation-id="selectedItem"]') ?? [])];
+const liveInput = (el) => el.isConnected ? el : (el.id ? el.ownerDocument.getElementById(el.id) : null);
 
 // Did the box take this suggestion? A Workday prompt shows it as a chosen item; a plain combobox
 // shows it as its value, or has closed its list.
 function chosen(el, text) {
-  const pills = el.closest('[data-automation-id="multiSelectContainer"]') ? pillsOf(el) : null;
-  if (pills) return pills.some((p) => p.textContent.trim() === text);
-  return normalizeText(el.value) === normalizeText(text) || !comboboxList(el)?.querySelector(OPTION_SELECTOR);
+  el = liveInput(el);
+  if (!el || el.getAttribute("aria-invalid") === "true") return false;
+  const selected = comboboxSelections(el);
+  if (selected?.some(value => normalizeText(value) === normalizeText(text))) return true;
+  const held = comboboxValue(el) ?? "";
+  // A country-code widget may keep "+33" while its selected option says "+33 (France)".
+  const code = /^\+\d{1,4}$/.test(held) && /(?:^|[\s(])(\+\d{1,4})(?=\s|\)|$)/.exec(text)?.[1];
+  return normalizeText(held) === normalizeText(text) || Boolean(code && code === held);
 }
 
 // Clicks the suggestion with this text and checks the box took it. Long lists are redrawn while
@@ -110,16 +116,22 @@ async function chooseListed(el, terms, exclude, choice, listedOut) {
   mouse(el, "mousedown");
   mouse(el, "mouseup");
   mouse(el, "click");
-  const listed = await comboboxOptions(el, { timeoutMs: 700 });
+  let listed = await comboboxOptions(el, { timeoutMs: 700 });
   if (!listed.length) return null;
-  const texts = listed.map((o) => o.textContent.trim());
-  listedOut?.push(...texts.slice(0, 20));
-  // With the entry's choice rules (yes/no answers, preference order, exclusions); else the terms.
-  const index = choice ? chooseOption(texts, choice) : bestMatch(texts.map((t) => (excluded(t, exclude) ? "" : t)), terms);
-  const text = index >= 0 ? texts[index] : null;
-  if (text && (await clickSuggestion(el, text))) {
-    close(el);
-    return text;
+  for (let depth = 0; depth < 3; depth++) {
+    const texts = listed.map((o) => o.textContent.trim());
+    listedOut?.push(...texts.slice(0, 20));
+    // Some prompts open a category, then a leaf ("Career Websites" > company website).
+    const index = choice ? chooseOption(texts, choice) : bestMatch(texts.map((t) => (excluded(t, exclude) ? "" : t)), terms);
+    const text = index >= 0 ? texts[index] : null;
+    if (!text) break;
+    if (await clickSuggestion(el, text)) {
+      close(el);
+      return text;
+    }
+    const next = await comboboxOptions(el, { timeoutMs: 700 });
+    if (!next.length || next.map((o) => o.textContent.trim()).join("|") === texts.join("|")) break;
+    listed = next;
   }
   if (listed.length <= 60) {
     close(el);
@@ -131,11 +143,13 @@ async function chooseListed(el, terms, exclude, choice, listedOut) {
 // Types each term until a suggestion matches one of them, then clicks it like a person would.
 // Returns the text chosen, or false.
 export async function fillCombobox(el, terms, exclude = [], { short = true, choice = null, listedOut = null } = {}) {
+  if (choice) choice = { ...choice, exclude: [...(choice.exclude ?? []), ...exclude] };
   const initial = el.value ?? "";
   if (short) {
     const listed = await chooseListed(el, terms, exclude, choice, listedOut);
     if (listed !== null) return listed;
   }
+  if (el.readOnly) { close(el); return false; }
   // `short: false` (one skill among many, in a box that may take free text): one clean name only.
   const queries = short ? comboboxQueries(terms) : [[terms[0], 0]];
   for (const [term, rank] of queries) {
@@ -144,7 +158,11 @@ export async function fillCombobox(el, terms, exclude = [], { short = true, choi
     mouse(el, "click");
     const before = listSignature(el);
     await typeText(el, term, { blur: false });
-    const pick = (options) => bestMatch(options.map((o) => (excluded(o.textContent, exclude) ? "" : o.textContent.trim())), allowed);
+    const pick = (options) => {
+      const texts = options.map(o => o.textContent.trim());
+      return choice ? chooseOption(texts, { ...choice, candidates: allowed })
+        : bestMatch(texts.map(t => excluded(t, exclude) ? "" : t), allowed);
+    };
     // Lists that filter while typing answer at once; those that search on Enter never do.
     let options = await comboboxOptions(el, { timeoutMs: 400, previous: before || null });
     let index = pick(options);
@@ -153,17 +171,30 @@ export async function fillCombobox(el, terms, exclude = [], { short = true, choi
       close(el);
       return text;
     }
+    // React selects filter as we type; Enter accepts their highlighted option rather than
+    // launching a search. Never press it merely because none of the results matched.
+    if (!el.closest('[data-automation-id="multiSelectContainer"]') && comboboxSelections(el) !== null) continue;
     // Prompts that search on Enter (Workday): when nothing shown matches or the click did not
     // take (a list shown while typing, or the previous search's results), validate the typed
     // text and choose in the fresh results.
     const typed = listSignature(el);
-    const pills = pillsOf(el).length;
+    const beforePills = new Set(pillsOf(el).map(p => p.textContent.trim()));
     key(el, "keydown", "Enter");
     key(el, "keyup", "Enter");
     // Boxes that take free text (Workday skills) add what was typed on Enter: done.
-    if (await waitUntil(() => pillsOf(el).length > pills, 300)) {
+    if (await waitUntil(() => pillsOf(el).some(p => !beforePills.has(p.textContent.trim())), 300)) {
+      const added = pillsOf(el).filter(p => !beforePills.has(p.textContent.trim()));
+      const texts = added.map(p => p.textContent.trim());
+      const index = choice ? chooseOption(texts, { ...choice, candidates: allowed }) : bestMatch(texts, allowed);
+      // Enter can accept a stale highlighted result instead of the typed search. Confirm the
+      // actual new pill; remove only an unexpected value this attempt just added, if supported.
+      if (index < 0) {
+        for (const pill of added) pill.querySelector('[data-automation-id="DELETE_charm"]')?.click();
+        close(el);
+        return false;
+      }
       close(el);
-      return term;
+      return texts[index];
     }
     options = await comboboxOptions(el, { timeoutMs: 4000, pollMs: 80, previous: typed || null });
     index = pick(options);
@@ -184,7 +215,7 @@ export async function fillCombobox(el, terms, exclude = [], { short = true, choi
   return false;
 }
 
-const read = (field) => (pillsOf(field.element).map((p) => p.textContent.trim()).join(", ") || field.element.value || null);
+const read = (field) => { const el = liveInput(field.element); return el ? comboboxValue(el) : null; };
 
 export const comboboxDriver = {
   name: "combobox",
@@ -202,7 +233,7 @@ export const comboboxDriver = {
   // The box holds what was chosen.
   async verify(entry, chosenText) {
     const el = entry.field.element;
-    return !el.isConnected || waitUntil(() => chosen(el, chosenText), 300);
+    return waitUntil(() => chosen(el, chosenText), 300);
   },
 };
 
@@ -220,7 +251,8 @@ export const comboboxMultiDriver = {
   },
 
   // Each value is checked as it is chosen (clickSuggestion); here, something was added.
-  async verify(entry) {
-    return pillsOf(entry.field.element).length > 0 || !entry.field.element.isConnected;
+  async verify(entry, added) {
+    const el = liveInput(entry.field.element);
+    return Boolean(el) && added === entry.search.length && pillsOf(el).length >= entry.search.length;
   },
 };

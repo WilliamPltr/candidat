@@ -2,7 +2,7 @@
 // Done like a person when the data source cannot be reached: open the list, type in its search
 // box, wait for the results, release the mouse on the best one (Select2 selects on mouseup).
 // Never anything but the list's own elements.
-import { bestMatch } from "../match.js";
+import { bestMatch, chooseOption } from "../match.js";
 import { dispatch, fire, inputEvent, key, makeEvent, mouse, pace, setNativeValue, sleep, win } from "./events.js";
 
 export function select2Container(el) {
@@ -131,14 +131,15 @@ function chooseResult(el, { id, text }, multiple) {
 }
 
 // Through the dropdown, like a person (when the data source cannot be reached).
-async function pickThroughDropdown(el, terms) {
+async function pickThroughDropdown(el, terms, choice) {
   for (const term of terms) {
     const search = await openSelect2(el);
     if (!search) return false;
     const before = el.ownerDocument.querySelector(".select2-container--open .select2-results__options")?.textContent ?? "";
     await typeInSearch(search, term);
     const options = await searchResults(el, before);
-    const index = bestMatch(options.map((o) => o.textContent.trim()), terms);
+    const texts = options.map(o => o.textContent.trim());
+    const index = choice ? chooseOption(texts, { ...choice, candidates: terms }) : bestMatch(texts, terms);
     if (index >= 0 && options[index].getAttribute("aria-selected") !== "true") {
       mouse(options[index], "mouseup");
       await sleep(80);
@@ -152,23 +153,24 @@ async function pickThroughDropdown(el, terms) {
 
 // `groups`: one list of search terms per value, best first (single choice: one group). Returns
 // the number of values added; values already held are never added twice.
-export async function fillSelect2Search(el, groups, { multiple = false } = {}) {
+export async function fillSelect2Search(el, groups, { multiple = false, choice = null } = {}) {
   const source = remoteSource(el);
   let added = 0;
   let catalogue = null;
   for (const terms of groups) {
+    const pick = texts => choice ? chooseOption(texts, { ...choice, candidates: terms }) : bestMatch(texts, terms);
     const held = [...el.selectedOptions].map((o) => o.textContent.trim());
-    if (bestMatch(held, terms) >= 0) continue;
+    if (pick(held) >= 0) continue;
     if (!source) {
-      if (await pickThroughDropdown(el, terms)) added++;
+      if (await pickThroughDropdown(el, terms, choice)) added++;
     } else {
       // Short lists (languages) come whole with an empty search; others are searched term by term.
       catalogue ??= multiple ? [] : await queryRemote(source, "");
-      let found = catalogue[bestMatch(catalogue.map((r) => r.text), terms)];
+      let found = catalogue[pick(catalogue.map((r) => r.text))];
       for (const term of terms) {
         if (found) break;
         const results = await queryRemote(source, term);
-        found = results[bestMatch(results.map((r) => r.text), terms)];
+        found = results[pick(results.map((r) => r.text))];
       }
       if (found) {
         chooseResult(el, found, multiple);
@@ -188,7 +190,8 @@ export const select2Driver = {
   options: () => null, // only known through the search
 
   async write(entry) {
-    const added = await fillSelect2Search(entry.field.element, entry.search, { multiple: Boolean(entry.field.multiple) });
+    const choice = entry.choice ? { ...entry.choice, exclude: entry.exclude ?? entry.choice.exclude } : null;
+    const added = await fillSelect2Search(entry.field.element, entry.search, { multiple: Boolean(entry.field.multiple), choice });
     if (added > 0) return added;
     // A list of tags (skills): nothing left to add means everything its catalogue knows is
     // there already; what it does not know is not an error.
@@ -197,6 +200,7 @@ export const select2Driver = {
 
   // Something is selected now, and it came from the list (the value written is what the page holds).
   async verify(entry) {
-    return [...entry.field.element.selectedOptions].some((o) => o.value !== "");
+    const selected = [...entry.field.element.selectedOptions].filter(o => o.value !== "");
+    return entry.choice ? chooseOption(selected.map(o => o.textContent.trim()), entry.choice) >= 0 : selected.length > 0;
   },
 };

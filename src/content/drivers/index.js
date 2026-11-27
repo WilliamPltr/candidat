@@ -15,6 +15,8 @@ import { nativeSelectDriver } from "./native-select.js";
 import { radioDriver } from "./radio.js";
 import { select2Driver } from "./select2.js";
 import { textDriver } from "./text.js";
+import { normalizeText } from "../../shared/normalize.js";
+import { exactStudyChoice } from "../match.js";
 
 // Most specific first: a Select2 list is also a <select>, a multiple prompt is also a combobox.
 export const DRIVERS = [
@@ -29,9 +31,9 @@ async function verified(driver, entry, result) {
   try {
     if (await driver.verify(entry, result)) return true;
   } catch (err) {
-    // A bug in a driver's check must not lose a good fill.
+    // A failed check cannot confirm that the page kept the value. Leave it for review.
     console.warn(`Candidat: ${driver.name} check failed`, err);
-    return true;
+    return false;
   }
   if (!driver.retry) return false;
   try {
@@ -55,7 +57,21 @@ export async function applyEntry(entry, documents = null) {
   const result = await driver.write(entry, { documents });
   if (!result) return false;
   entry.written = true;
-  if (await verified(driver, entry, result)) return typeof result === "string" ? result : true;
+  if (await verified(driver, entry, result)) {
+    const chosen = typeof result === "string" ? result : entry.field.options?.[entry.optionIndex];
+    const held = entry.studySubjects ? chosen ?? await driver.read?.(entry.field) : null;
+    if (entry.studySubjects && !exactStudyChoice(held ?? "", entry.studySubjects)) {
+      entry.status = "review";
+      entry.searchStatus = "review";
+      entry.note = "field-of-study-equivalence";
+    }
+    if (/^education\[\d+\]\.(school|jointSchool)$/.test(entry.profileKey ?? "") && /^(other|autre)(?: not listed)?$/.test(normalizeText(chosen ?? ""))) {
+      entry.status = "review";
+      entry.searchStatus = "review";
+      entry.note = "school-not-listed";
+    }
+    return typeof result === "string" ? result : true;
+  }
   entry.unverified = true;
   return false;
 }

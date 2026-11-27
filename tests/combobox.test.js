@@ -89,14 +89,14 @@ test("joint degree in prompts: the school found first, never the same school twi
 
 test("a fixed list opened by a click is read and chosen in, and given up on fast when nothing fits", async () => {
   const { loadHtml } = await import("./helpers.js");
-  const win = loadHtml(`<label for="g">Expected graduation</label><input id="g" role="combobox" aria-controls="menu">
+  const win = loadHtml(`<label for="g">Expected graduation</label><div><input id="g" role="combobox" aria-controls="menu"><span id="selected-value" class="select__single-value"></span></div>
     <div role="listbox" id="menu" hidden></div>
     <script>
       const input = document.getElementById("g"), menu = document.getElementById("menu");
       input.addEventListener("mousedown", () => {
         menu.hidden = false;
         menu.innerHTML = ["Spring 2026", "Summer 2027", "Winter 2027"].map((t) => '<div role="option">' + t + '</div>').join("");
-        for (const o of menu.children) o.addEventListener("click", () => { input.dataset.chosen = o.textContent; menu.innerHTML = ""; menu.hidden = true; });
+        for (const o of menu.children) o.addEventListener("click", () => { input.dataset.chosen = o.textContent; document.getElementById("selected-value").textContent = o.textContent; menu.innerHTML = ""; menu.hidden = true; });
       });
       let typed = 0;
       input.addEventListener("input", () => { typed++; window.typed = typed; });

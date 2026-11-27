@@ -24,13 +24,22 @@ Puis, dans les options de l'extension : importer un profil JSON (modèle : `cont
 | `npm run build` | archive dans `dist/` |
 | `npm run analyze` | ce que les règles ou le profil ne couvrent pas, pour chaque page de `fixtures/` |
 | `npm run dev:debug`, `npm run watch` | diagnostic en direct d'un portail |
+| `npm run test:firefox` | scénario commun dans Firefox réel, avec profil éphémère (`FIREFOX_BIN` configurable) |
+| `npm run test:chromium` | tests de l'extension réelle dans Chromium, sur un portail local fictif |
+| `npm run build:chromium` | paquet de test Chromium dans `dist/chromium/` |
+| `npm run dev:chromium -- --url <adresse>` | inspection d'un portail dans un profil Chromium dédié |
 
 ## Documentation
 
 Tout est dans `context/` : objectif et périmètre (`PROJECT.md`), architecture, feuille de route,
 système visuel (`DESIGN.md`, maquette `design-preview.html`), notes par portail.
+Les tests autonomes (connexion, étapes, captures et arrêt avant envoi) sont décrits dans
+[`context/TEST_AUTONOMY.md`](context/TEST_AUTONOMY.md). Installer leur navigateur avec
+`npx playwright install chromium` après `npm install`.
 
 ## Données personnelles
 
 Aucune dans le dépôt. Le profil et les documents vivent dans `browser.storage.local`.
 `profile.json`, les PDF et les pages enregistrées dans `fixtures/` sont ignorés par git.
+
+Campagne avec profil fictif, comptes dédiés, résultats et limites : [journal du 25 octobre 2026](context/CAMPAIGN_2026-10-25.md).

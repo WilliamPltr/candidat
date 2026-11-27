@@ -314,7 +314,7 @@ async function devLoop() {
     await pause(wait);
   }
 }
-devLoop();
+if (browser.runtime.getURL("").startsWith("moz-extension://")) devLoop();
 
 // --- Wiring ---
 

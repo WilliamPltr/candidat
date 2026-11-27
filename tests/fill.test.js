@@ -52,6 +52,24 @@ test("consents are accepted when the profile says so", async () => {
   assert.equal(win.document.querySelector('input[name="langs"][value="de"]').checked, false, "other boxes untouched");
 });
 
+test("a verification error is counted and marked for review, never as filled", async (t) => {
+  const { loadHtml } = await import("./helpers.js");
+  const win = loadHtml('<label for="n">First name</label><input id="n" required>');
+  const { textDriver } = await import("../src/content/drivers/text.js");
+  const { fillPage, guardDone } = await import("../src/content/index.js");
+  t.mock.method(textDriver, "verify", async () => { throw new Error("verification unavailable"); });
+  t.mock.method(console, "warn", () => {});
+
+  const report = await fillPage({ profile });
+  await guardDone();
+  assert.equal(win.document.getElementById("n").value, "Alex");
+  assert.equal(report.total, 1);
+  assert.equal(report.filled, 0);
+  assert.equal(report.review, 1);
+  assert.equal(report.unknown, 0);
+  assert.ok(win.document.getElementById("candidat-marks-host").shadowRoot.textContent.includes("À vérifier"));
+});
+
 test("the stored CV is put into the file input", async () => {
   const win = loadPage("simple-form.html");
   // jsdom has no DataTransfer: a minimal one, and a writable files property.

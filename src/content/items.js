@@ -130,6 +130,7 @@ const SECTIONS = [
   // Section title, how many blocks the profile needs, the field that tells one block from another.
   { title: /\b(work experience|employment history|professional experience|experiences? professionnelles?)\b/, count: (p) => (p.experience ?? []).length, key: /^experience\[\d+\]\.company$/ },
   { title: /^(education|formation|formations)$/, count: studyCount, key: /^education\[\d+\]\.(school|jointSchool)$/ },
+  { title: /^(languages?|langues?)$/, count: (p) => (p.languages ?? []).filter((l) => l?.language).length, key: /^languages\[\d+\]\.language$/ },
   { title: /^(websites?|links|liens|sites web)$/, count: linkCount, key: /^links\.(nth|linkedin|github|website)$/ },
 ];
 

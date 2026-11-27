@@ -1,5 +1,6 @@
 // Driver: <input type="file">. A stored document (base64) is put in as if chosen by hand.
-import { fire, win } from "./events.js";
+import { fire, win, waitUntil } from "./events.js";
+import { uploadReceiptControl, uploadedFileName } from "../upload-state.js";
 
 // Returns false when the page refuses it (the user then attaches it by hand).
 export function fillFile(el, doc) {
@@ -26,15 +27,22 @@ export function fillFile(el, doc) {
 export const fileDriver = {
   name: "file",
   detect: (entry) => entry.field.kind === "file",
-  read: (field) => field.element.files?.[0]?.name ?? null,
+  read: (field) => uploadedFileName(field.element) ?? field.element.files?.[0]?.name ?? null,
   options: () => null,
 
   async write(entry, { documents } = {}) {
-    return Boolean(entry.document && documents?.[entry.document] && fillFile(entry.field.element, documents[entry.document]));
+    const doc = entry.document && documents?.[entry.document];
+    if (!doc) return false;
+    const receipt = uploadReceiptControl(entry.field.element);
+    const previous = receipt?.value ?? "";
+    const written = fillFile(entry.field.element, doc);
+    return receipt ? { previous, name: doc.name } : written;
   },
 
-  // fillFile already reads the file back from the input (a name that matches).
-  async verify() {
+  // Plain inputs retain FileList; processed widgets need a new matching remote receipt.
+  async verify(entry, result) {
+    if (result && typeof result === "object") return waitUntil(() => uploadReceiptControl(entry.field.element)?.value !== result.previous
+      && uploadedFileName(entry.field.element) === result.name, 3000);
     return true;
   },
 };

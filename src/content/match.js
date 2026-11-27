@@ -4,6 +4,8 @@
 import { normalizeText } from "../shared/normalize.js";
 import { getByKey, isMissing } from "../shared/profile-path.js";
 import { matchAutocomplete, matchRule } from "./rules.js";
+import { availabilityAnswer, fullTimeAnswer } from "./availability.js";
+import { samePhone } from "../shared/phone.js";
 
 // Generic questions whose answer depends on the job's country, stored per region in the profile.
 const REGIONAL = {
@@ -29,7 +31,7 @@ const withFallback = (family) => (family === LEVELS.native ? [...LEVELS.native, 
 function levelCandidates(level, cefr) {
   const code = isMissing(cefr) ? null : normalizeText(cefr);
   const byCefr = code ? Object.values(LEVELS).find((syn) => syn.includes(code)) : null;
-  if (byCefr) return withFallback(byCefr);
+  if (byCefr) return [code, ...withFallback(byCefr)];
   const word = isMissing(level) ? null : normalizeText(level);
   const family = word ? Object.values(LEVELS).find((syn) => syn.includes(word)) : null;
   return [...(word ? [word] : []), ...(family ? withFallback(family) : [])];
@@ -57,11 +59,11 @@ function studyLevel(profile, prefix) {
 
 // Degree wordings portals use as options: "Bachelor of Science" -> BSc, BS...
 const DEGREE_FORMS = [
-  [/\bbachelor of science\b/, ["BSc", "BS", "B.Sc.", "Bachelor of Science"]],
+  [/\bbachelor of science\b|\bbsc\b|^b s$/, ["BSc", "BS", "B.Sc.", "B.S.", "Bachelor of Science"]],
   [/\bbachelor of arts\b/, ["BA", "Bachelor of Arts"]],
   [/\bbachelor of business\b/, ["BBA"]],
   [/\bbachelor of engineering\b/, ["BEng", "BE"]],
-  [/\bmaster of science\b/, ["MSc", "MS", "Master of Science"]],
+  [/\bmaster of science\b|\bmsc\b|^m s$/, ["MSc", "MS", "M.S.", "Master of Science"]],
   [/\bmaster of arts\b/, ["MA"]],
   [/\bmaster in management\b|\bgrande ecole\b/, ["Grande Ecole de Commerce", "MSc", "Master"]],
   [/\bmba\b/, ["MBA"]],
@@ -143,11 +145,24 @@ function fieldPart(value, part) {
   return part ? parts[part - 1] ?? null : value;
 }
 
+// A subject containing "Finance" is not necessarily the candidate's subject ("Analytical
+// Finance", "Construction Finance Management"). Catalogue codes do not change a subject.
+export function exactStudyChoice(text, candidates) {
+  const subject = value => normalizeText(String(value).replace(/^\s*\d{2}\.\d{4}\s*[-–:]?\s*/, ""));
+  return candidates.some(c => subject(c) === subject(text));
+}
+
 // Index of the option to choose. Sources never get a traceable option, schools never an excluded one.
 export function chooseOption(texts, { key, candidates, boolean, ordered, exclude }) {
   const options = key === "answers.howDidYouHear"
-    ? texts.map((o) => (TRACEABLE_SOURCE.test(normalizeText(o)) ? "" : o))
+    ? texts.map((o) => (TRACEABLE_SOURCE.test(normalizeText(o)) || /\b(university|college|campus|school)\b/.test(normalizeText(o)) && !candidates.some(c => /\b(university|college|campus|school)\b/.test(normalizeText(c))) ? "" : o))
     : texts.map((o) => (excluded(o, exclude) ? "" : o));
+  if (key === "answers.selfFundRelocation" && candidates.some(c => /^(no|non)$/i.test(c))) {
+    options.forEach((o, i) => { if (/\bonly\b.*\bremote\b|\bremote internships only\b/i.test(o)) options[i] = ""; });
+  }
+  if (/^education\[\d+\]\.(field|jointField)$/.test(key)) {
+    return candidates.reduce((found, candidate) => found >= 0 ? found : options.findIndex(o => o && exactStudyChoice(o, [candidate])), -1);
+  }
   return ordered
     ? candidates.reduce((found, c) => (found >= 0 ? found : pickOption(options, [c], false, true)), -1)
     : pickOption(options, candidates, boolean);
@@ -299,6 +314,13 @@ const EMPLOYMENT_TYPES = [
 ];
 
 function readValue(profile, key, jobRegion, field = null) {
+  if (key === "languages.named.level") {
+    const named = /\bproficiency in (?:the )?([a-z]+) language\b/.exec(normalizeText(field?.label));
+    const entry = named && (profile.languages ?? []).find(e => [e.language, ...(LANGUAGE_NAMES_FR[normalizeText(e.language)] ?? [])].some(name => normalizeText(name) === named[1]));
+    return { value: entry?.level ?? entry?.cefr, cefr: entry?.cefr, inferred: false };
+  }
+  if (key.startsWith("availability.") || ["answers.availabilitySummary", "answers.internshipFullTime"].includes(key)) return availabilityAnswer(profile, key, field);
+  if (key === "answers.internshipDurationMonths" && /\bfull time\b/.test(normalizeText(field?.label ?? "")) && fullTimeAnswer(profile, field.label).value !== true) return { value: null, inferred: false };
   if (key.startsWith("secondary.")) {
     const entry = secondaryEntry(profile);
     if (!entry) return { value: null, inferred: false };
@@ -414,10 +436,15 @@ function readValue(profile, key, jobRegion, field = null) {
 // "Company website" rarely appears as such: portals say "<Company> Website", "Career site"...
 // When nothing matches, fall back on the most generic online source.
 // The company's own careers site first ("Blackstone Careers Website" before "Other website").
-const SOURCE_FALLBACK = ["careers website", "career website", "career site", "careers site", "careers page", "site recrutement",
+const SOURCE_FALLBACK = ["careers website", "career website", "career websites", "careers websites", "career site", "careers site", "career section", "careers page", "site recrutement",
   "site de recrutement", "site carriere", "site carrieres", "website", "site internet", "site web", "internet site", "internet",
   "online", "job board", "jobboards", "sites emploi", "linkedin"];
 function synonyms(key, candidates) {
+  if (key === "identity.title") {
+    const forms = { mr: ["Mr", "Mr.", "Monsieur", "M."], mrs: ["Mrs", "Mrs.", "Madame"], ms: ["Ms", "Ms.", "Madame"],
+      monsieur: ["Monsieur", "Mr", "Mr."], madame: ["Madame", "Ms", "Mrs"], dr: ["Dr", "Dr.", "Docteur"] };
+    return [...candidates, ...candidates.flatMap((c) => forms[normalizeText(c)] ?? [])];
+  }
   if (key !== "answers.howDidYouHear") return candidates;
   return [...candidates, ...SOURCE_FALLBACK];
 }
@@ -446,6 +473,7 @@ function expectedDateFormat(field) {
   if (/(YYYY|AAAA)\W*MM/.test(hint)) return "YYYY-MM";
   if (/MM\W*(YYYY|AAAA)/.test(hint)) return "MM/YYYY";
   if (/^\W*(YYYY|AAAA)\W*$/.test(hint)) return "YYYY";
+  if (/\bmonth\s*\/\s*year\b/i.test(field.label ?? "")) return "MM/YYYY";
   return null;
 }
 
@@ -459,6 +487,7 @@ export function formatDate(raw, field) {
     const part = datePartAsked(field.label);
     if (part === "year") return { value: date.y, review: false };
     if (part === "month" && date.m) return { value: date.m, review: false };
+    if (part === "day" && date.d) return { value: date.d, review: false };
   }
   // Free-text answer ("When would you be available to start?"): written out, "January 2027".
   if (!format && field.kind === "textarea" && date.m) {
@@ -491,7 +520,7 @@ function datePartAsked(label, name = "") {
   const l = normalizeText(label);
   const year = /\b(year|annee)\b/.test(l);
   const month = /\b(month|mois)\b/.test(l);
-  const day = /\((day|jour)\)$|^(day|jour)$/.test(l);
+  const day = /\b(day|jour)\b/.test(l);
   return year && !month ? "year" : month && !year ? "month" : day ? "day" : null;
 }
 
@@ -608,9 +637,19 @@ function attributeWords(field) {
 const GROUP_QUESTION = /\b(business (groups?|areas?|units?|lines?)|divisions?|departments?|teams?|desks?|groupes?|metiers?|poles?)\b.*\b(interest\w*|prefer\w*|apply\w*|consider\w*|souhait\w*|interesse\w*)\b/;
 
 function resolveKey(field) {
+  // Long legal notices are not a question label; incidental keywords must not choose an answer.
+  if ((field.label ?? "").length > 1200) return null;
+  const question = normalizeText(field.label);
+  if (["select", "radio", "listbox", "combobox"].includes(field.kind)
+    && /\bon ?site\b/.test(question) && /\b(full time|hours per week)\b/.test(question)
+    && /\b(duration|program dates)\b/.test(question)) return null;
   if (field.kind === "checkbox" && GROUP_QUESTION.test(normalizeText(field.question ?? ""))) return { key: "job.group", source: "rule" };
   // Fields the site marks as internal ("HIDDEN FOR USE IN AUTOSCORES, DO NOT DELETE").
   if (/\bhidden\b|\bdo not (delete|use|fill)\b/i.test(field.label)) return null;
+  // Generic address-line autocomplete cannot override an explicit split-address label.
+  const splitAddress = matchRule(normalizeText(field.label), normalizeText(field.section ?? ""), field.kind);
+  if (["address.houseNumber", "address.streetName"].includes(splitAddress)) return { key: splitAddress, source: "rule" };
+  if (question === "country" && /\b(work|employment|experience)\b/.test(normalizeText(field.section ?? ""))) return { key: "experience[0].country", source: "rule", instance: 1 };
   const byAutocomplete = matchAutocomplete(field.autocomplete);
   if (byAutocomplete) return { key: byAutocomplete, source: "autocomplete" };
   if (field.kind === "email") return { key: "identity.email", source: "type" };
@@ -622,11 +661,25 @@ function resolveKey(field) {
   const instance = /\binstance (\d+)\b/.exec(label) ?? /\b(?:langue|language|niveau de langue|level) (\d)$/.exec(label);
   const n = instance ? Number(instance[1]) : 1;
   // "Start date (month)": the rules work on "start date", the part is read later from the label.
-  label = label.replace(/\binstance \d+\b/, "").replace(/\s*\b(month|year|day|mois|annee|jour)$/, "").trim();
+  label = label.replace(/\binstance \d+\b/, "").trim();
+  const completeLabel = label;
+  label = label.replace(/\s*\b(month|year|day|mois|annee|jour)$/, "").trim();
   // "Major 2 - Subject / Major": the second speciality of the same degree, not a second degree.
   const major = /\b(?:major|specialization|specialisation|majeure) (\d)\b/.exec(label);
   if (major) label = label.replace(major[0], "").trim();
-  const byRule = matchRule(label, normalizeText(field.section ?? ""), field.kind);
+  const byRule = matchRule(completeLabel, normalizeText(field.section ?? ""), field.kind)
+    ?? matchRule(label, normalizeText(field.section ?? ""), field.kind);
+  // A yes/no declaration can mention a subject, qualification or employer in its notice.
+  // Those incidental words must not turn a choice into a school, subject or company name.
+  if (["select", "radio", "listbox", "combobox"].includes(field.kind)
+    && /^(\d+ )?(are you|do you|have you|will you|would you|can you|has this|is this)\b|\bare you (happy|willing|able) to\b|\bcan you confirm\b/.test(label)
+    && /^(education\[\d+\]\.(school|jointSchool|field|degree)|experience\[\d+\]\.(company|title))$/.test(byRule ?? "")) return null;
+  if (label === "department" && !byRule) return null; // a job department is not a country from an ambiguous countryRegion id
+  // Workday numbers the language block's heading instead of every field's label.
+  const sectionInstance = /^(?:languages?|langues?|computer languages?|programming languages?) (\d+)$/.exec(normalizeText(field.section ?? ""));
+  if (!instance && sectionInstance && /^(languages|programming)\[0\]\./.test(byRule ?? "")) {
+    return { key: byRule, source: "rule", instance: Number(sectionInstance[1]), numbered: true };
+  }
   if (byRule && major && /^education\[0\]\.field$/.test(byRule)) return { key: byRule, source: "rule", instance: 1, part: Number(major[1]) };
   // List entries keep "[0]" here: planFill picks the entry from the instance and the repetitions.
   if (byRule && n > 1) return LIST_KEY.test(byRule) || EVERY_BLOCK.has(byRule) ? { key: byRule, source: "rule", instance: n, numbered: true } : null;
@@ -658,6 +711,21 @@ export function documentKind(label) {
 }
 
 function planFile(entry, documents) {
+  // An earlier Resume heading does not turn a transcript, identity proof or portfolio into a CV.
+  if (/\b(transcript|academic record|grade report|passport|identity document|portfolio|releve de notes|piece d identite|justificatif de scolarite)\b/.test(normalizeText(entry.field.label))) {
+    entry.note = "other-document-required";
+    return entry;
+  }
+  if (!entry.field.required && /\bif you (applied|apply) via\b/i.test(entry.field.section ?? "")) {
+    entry.note = "conditional-document-control";
+    return entry;
+  }
+  // Optional profile parsers can asynchronously replace fields the user has already filled.
+  // Attaching the resume remains automatic; starting a separate profile-import flow is explicit.
+  if (!entry.field.required && /\bimport (your )?profile\b/i.test(entry.field.label ?? "")) {
+    entry.note = "profile-import-control";
+    return entry;
+  }
   // "Upload a file" in a "Resume/CV" section: the section says what the file is.
   const kind = documentKind(entry.field.label) ?? documentKind(entry.field.section ?? "");
   if (!kind) return entry; // transcript, portfolio...: left to the user
@@ -680,7 +748,7 @@ function buildCandidates(resolved, raw, field, profile, read, entry) {
   const dated = isDateKey(resolved.key) ? dateCandidates(Array.isArray(raw) ? raw[0] : raw, field.label, field.name) : null;
   let { candidates, boolean } = dated ? { candidates: dated, boolean: false } : toCandidates(raw);
   candidates = synonyms(resolved.key, candidates);
-  if (/^languages\[\d+\]\.level$/.test(resolved.key)) candidates = levelCandidates(raw, getByKey(profile, resolved.key.replace("level", "cefr")));
+  if (/^languages\[\d+\]\.level$/.test(resolved.key) || resolved.key === "languages.named.level") candidates = levelCandidates(raw, read.cefr ?? getByKey(profile, resolved.key.replace("level", "cefr")));
   if (/^education\[\d+\]\.degree$/.test(resolved.key)) candidates = degreeCandidates(profile, resolved.key.replace(/\.degree$/, ""));
   const school = schoolChoice(profile, resolved.key);
   if (school) {
@@ -689,10 +757,11 @@ function buildCandidates(resolved, raw, field, profile, read, entry) {
   }
   if (/^education\[\d+\]\.gpa$/.test(resolved.key)) candidates = gpaCandidates(raw, field.label);
   // A field of study: the subject itself, each speciality of a double field, then broad families.
-  if (/^education\[\d+\]\.field$/.test(resolved.key)) {
+  if (/^education\[\d+\]\.(field|jointField)$/.test(resolved.key)) {
     const parts = String(raw).split(/\s*(?:&|\+|\/|,|\band\b|\bet\b)\s*/).filter(Boolean);
     const families = FIELD_FAMILIES.filter(([re]) => re.test(normalizeText(raw))).flatMap(([, forms]) => forms);
-    candidates = [...new Set([String(raw), ...parts, ...families])];
+    entry.studySubjects = [...new Set([String(raw), ...parts])];
+    candidates = [...new Set([...entry.studySubjects, ...families])];
   }
   if (resolved.key === "diversity.ethnicityPreferences") candidates = ethnicityCandidates(raw);
   if (/^languages\[\d+\]\.language$/.test(resolved.key)) candidates = languageNames(raw, candidates, field);
@@ -703,6 +772,15 @@ function buildCandidates(resolved, raw, field, profile, read, entry) {
   // "Acknowledge/Confirm" in place of a yes: the consent worded as the portal words it.
   if (resolved.key === "answers.acceptConsents" && raw === true) {
     candidates = [...candidates, "Acknowledge/Confirm", "Acknowledge", "I acknowledge", "Confirm", "I confirm", "I agree", "I accept", "Agree", "Accept", "J'accepte", "J'ai lu et j'accepte"];
+  }
+  if (resolved.key === "answers.consentSms" && typeof raw === "boolean") {
+    candidates = raw ? ["Yes", "I agree", "I consent", "Opt in", "Oui"]
+      : ["No", "I do not agree", "I don't agree", "I do not consent", "Opt out", "Decline", "Non"];
+    boolean = true;
+  }
+  if (/^answers\.requiresSponsorship/.test(resolved.key) && /\bcitizenship visa status\b|\bcitizen\b.*\bpermanent resident\b/.test(normalizeText(field.label))) {
+    candidates = raw === true ? ["Require relevant work visa", "Require VISA Sponsorship"] : [];
+    boolean = false;
   }
   if (resolved.key === "diversity.disability" && raw === false) {
     candidates = ["No, I do not have a disability", "No, I don't have a disability", "I do not have a disability", "No disability", "No", "Non"];
@@ -719,7 +797,7 @@ function buildCandidates(resolved, raw, field, profile, read, entry) {
   // next ("BSc" must find "BSc / BS" before the generic "BA" finds "BA").
   const ordered = resolved.key === "answers.howDidYouHear" || /^education\[\d+\]\.(degree|studyLevel|degreeStatus|field|gpaScale|school|jointSchool)$/.test(resolved.key)
     || /^(diversity\.|identity\.gender$|secondary\.)/.test(resolved.key) || resolved.key === "answers.dataSharing"
-    || /^languages\[\d+\]\.level$/.test(resolved.key);
+    || /^languages\[\d+\]\.level$/.test(resolved.key) || resolved.key === "languages.named.level";
   return { candidates, boolean, ordered };
 }
 
@@ -727,7 +805,6 @@ function buildCandidates(resolved, raw, field, profile, read, entry) {
 // application. A field whose answer comes straight from the profile is rewritten when its value
 // differs; one already holding the same answer, or whose answer is a guess, is left alone.
 const REPLACEABLE = new Set(["text", "email", "tel", "textarea", "select", "radio", "date", "combobox", "listbox"]);
-const digits = (v) => String(v ?? "").replace(/\D/g, "");
 function sameAnswer(field, entry) {
   const current = normalizeText(field.currentValue);
   if (field.kind === "combobox" && entry.search) return bestMatch([field.currentValue], entry.search[0]) >= 0;
@@ -735,20 +812,52 @@ function sameAnswer(field, entry) {
   if (field.kind === "select" || field.kind === "radio") return normalizeText(field.options[entry.optionIndex]) === current;
   const planned = normalizeText(entry.value);
   if (planned === current) return true;
+  if (field.kind === "tel" || /^identity\.phone$/.test(entry.profileKey ?? "")) return samePhone(field.currentValue, entry.value, entry.phoneCountryCode);
   // "1" shown for the "01" written (a month): the same number.
   if (/^\d+$/.test(planned) && /^\d+$/.test(current)) return Number(planned) === Number(current);
-  // "06 00 00 00 00" = "+33 6 00 00 00 00" = "0600000000": same national number.
-  if (field.kind === "tel" || /^identity\.phone$/.test(entry.profileKey ?? "")) return digits(entry.value).slice(-9) === digits(field.currentValue).slice(-9);
   return false;
 }
 
 function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
+  if (["checkbox", "radio"].includes(field.kind) && /\b(confirm|certify|attest|declare)\b.*\b(information|details|statements)\b.*\b(true|accurate|correct)\b/.test(normalizeText(field.label))) {
+    return { field, profileKey: null, source: null, status: "review", note: "manual-attestation", value: null, optionIndex: -1 };
+  }
+  if (/\b(e signature|esignature|digital signature|electronic signature|signature electronique|candidate agreement)\b/.test(normalizeText(field.section ?? ""))) {
+    return { field, profileKey: null, source: null, status: "review", note: "manual-signature", value: null, optionIndex: -1 };
+  }
+  if (!overwrite && /^education\[\d+\]\.(school|jointSchool)$/.test(resolved?.key ?? "")
+    && /^(other|autre)(?: not listed)?$/.test(normalizeText(field.currentValue ?? ""))) {
+    return { field, profileKey: resolved.key, source: resolved.source, status: "review", note: "school-not-listed",
+      value: null, optionIndex: -1 };
+  }
+  if (field.catalogSelection && resolved) {
+    return { field, profileKey: resolved.key, source: resolved.source, value: null, optionIndex: -1,
+      status: field.catalogSelected && field.currentValue ? "skip" : "review",
+      note: field.catalogSelected && field.currentValue ? "catalog-selection-present" : "catalog-selection-required" };
+  }
   if (field.currentValue && !overwrite) {
     const fresh = planOne(field, profile, true, jobRegion, resolved, documents);
+    if (fresh.profileKey === "identity.phone" && isMissing(fresh.phoneCountryCode)
+      && /^\s*(\+|00)/.test(field.currentValue) !== /^\s*(\+|00)/.test(fresh.value ?? "")
+      && !samePhone(field.currentValue, fresh.value, null)) {
+      return { ...fresh, status: "review", note: "phone-country-code-needed", value: null };
+    }
+    if (fresh.profileKey === "languages.named.level" && field.kind === "checkboxes"
+      && normalizeText(field.currentValue) !== normalizeText(field.options[fresh.optionIndexes?.[0]])) {
+      return { ...fresh, status: "review", note: "language-level-mismatch", optionIndexes: [] };
+    }
+    if (fresh.studySubjects && !exactStudyChoice(field.currentValue, fresh.studySubjects)) {
+      return { ...fresh, status: "review", note: "field-of-study-equivalence", value: null, optionIndex: -1, search: null, choice: null };
+    }
     // A list of tags (skills) is completed, never replaced.
     if (field.multiple || fresh.multiple) return fresh;
     const replace = fresh.status === "filled" && REPLACEABLE.has(field.kind) && !sameAnswer(field, fresh);
     if (replace) return { ...fresh, note: "replaced", previous: field.currentValue };
+    if (fresh.profileKey === "answers.selfFundRelocation" && fresh.note === "no-matching-option"
+      && /\bonly\b.*\bremote\b/i.test(field.currentValue)) return { ...fresh, note: "unsupported-answer-semantics" };
+    // A portal retaining a guessed date does not add the precision missing from the profile.
+    if (fresh.status === "review" && fresh.note === "date-precision-or-format") return { ...fresh, value: null };
+    if (fresh.status === "review" && fresh.note === "availability-derived") return { ...fresh, value: null, optionIndex: -1, choice: null, search: null };
     // Same answer, but the page flags it (Workday "is required" on a field showing a value): retype it.
     if (fresh.status === "filled" && field.invalid && REPLACEABLE.has(field.kind)) return { ...fresh, note: "retyped" };
     return { ...fresh, status: "skip", note: "already-filled" };
@@ -759,6 +868,7 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
   if (!resolved) return entry;
   entry.profileKey = resolved.key;
   entry.source = resolved.source;
+  if (resolved.key === "identity.phone") entry.phoneCountryCode = getByKey(profile, "identity.phoneCountryCode");
 
   const read = readValue(profile, resolved.key, jobRegion, field);
   if (resolved.part) read.value = fieldPart(read.value, resolved.part);
@@ -798,6 +908,7 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
     // Options loaded by a search (Select2 + AJAX): the Select2 driver types the candidates in its search box,
     // and the entry takes `searchStatus` if one is found.
     if (entry.optionIndex < 0 && field.kind === "select" && field.searchable) {
+      entry.choice = choice;
       entry.search = [candidates.filter((c) => typeof c === "string" && c)];
       entry.searchStatus = read.inferred ? "review" : "filled";
     }
@@ -805,6 +916,22 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
   }
 
   if (field.kind === "checkboxes") {
+    if (resolved.key === "languages.named.level") {
+      const choice = buildCandidates(resolved, raw, field, profile, read, entry);
+      const index = chooseOption(field.options, { key: resolved.key, ...choice });
+      entry.optionIndexes = index >= 0 ? [index] : [];
+      entry.status = index >= 0 ? "filled" : "review";
+      if (index < 0) entry.note = "no-matching-option";
+      return entry;
+    }
+    if (resolved.key === "answers.howDidYouHear") {
+      const { candidates, boolean, ordered } = buildCandidates(resolved, raw, field, profile, read, entry);
+      const index = chooseOption(field.options, { key: resolved.key, candidates, boolean, ordered });
+      entry.optionIndexes = index >= 0 ? [index] : [];
+      entry.status = index >= 0 ? "filled" : "review";
+      if (index < 0) entry.note = "no-matching-option";
+      return entry;
+    }
     // Tick every option matching one of the profile values (each language, for example).
     const values = Array.isArray(raw) ? raw : [raw];
     // Interests given as keywords: every option holding one is ticked, not only the first.
@@ -870,6 +997,7 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
     if (formatted) {
       entry.value = formatted.value;
       entry.status = formatted.review ? "review" : "filled";
+      if (formatted.review) entry.note = "date-precision-or-format";
       return entry;
     }
   }
@@ -892,20 +1020,44 @@ export function planFill(fields, profile, { overwrite = false, jobRegion = null,
   // filled count too, so the numbering follows the page.
   // A field without a number that only shows up in some blocks ("Employer type other" after
   // "Other") belongs to the block of the last numbered field before it.
+  // A single open editor must keep the profile entry identified by its exact company, even
+  // when CV import or the portal ordered cards differently from the profile's priorities.
+  const companies = fields.filter(f => resolveKey(f)?.key === "experience[0].company");
+  const editorIndex = companies.length === 1 && companies[0].currentValue
+    ? (profile.experience ?? []).findIndex(e => normalizeText(e.company) === normalizeText(companies[0].currentValue)) : -1;
   const counts = new Map();
   const lastBlock = new Map();
+  let anchoredExperience = -1;
   let links = 0;
   return fields.map((field) => {
     let resolved = field.kind === "file" ? null : resolveKey(field);
+    if (companies.length > 1 && resolved?.key === "experience[0].company") {
+      anchoredExperience = field.currentValue ? (profile.experience ?? []).findIndex(e => normalizeText(e.company) === normalizeText(field.currentValue)) : -1;
+    }
+    if (companies.length > 1 && anchoredExperience >= 0 && /^experience\[0\]\./.test(resolved?.key ?? "")) {
+      resolved = { ...resolved, key: resolved.key.replace("[0]", `[${anchoredExperience}]`) };
+      return planOne(field, profile, overwrite, jobRegion, resolved, documents);
+    }
+    if (editorIndex >= 0 && /^experience\[0\]\./.test(resolved?.key ?? "")) {
+      resolved = { ...resolved, key: resolved.key.replace("[0]", `[${editorIndex}]`) };
+      return planOne(field, profile, overwrite, jobRegion, resolved, documents);
+    }
     // "URL" repeated once per Website block: the profile's links in order.
     if (resolved?.key === "links.nth" && !/\d\s*$/.test(field.label)) field = { ...field, linkIndex: ++links };
     if (resolved && LIST_KEY.test(resolved.key)) {
       let n = resolved.instance;
+      const languageList = /^(languages|programming)\[0\]\./.exec(resolved.key)?.[1];
+      if (languageList && !resolved.numbered) {
+        const anchor = resolved.key === `${languageList}[0].language`;
+        if (anchor) lastBlock.set(languageList, (lastBlock.get(languageList) ?? 0) + 1);
+        n = lastBlock.get(languageList) ?? 1;
+      }
       const list = /^(education|experience)\[0\]/.exec(resolved.key)?.[1];
       if (list && resolved.part) {
         n = lastBlock.get(list) ?? 1; // parts of one field never count as another block
       } else if (list) {
-        const slot = `${resolved.key}|${datePartAsked(field.label, field.name) ?? ""}`;
+        const degreeCategory = /\.degree$/.test(resolved.key) && /^(type of degree|degree type)$/.test(normalizeText(field.label)) ? "category" : "";
+        const slot = `${resolved.key}|${datePartAsked(field.label, field.name) ?? ""}|${degreeCategory}`;
         const seen = counts.get(slot) ?? 0;
         // "Other Subject / Major", "Please specify": the free-text detail of the field above, same block.
         const detail = /^(other|autre)\b|\bif other\b|\bplease specify\b|\bprecisez\b/i.test(normalizeText(field.label));

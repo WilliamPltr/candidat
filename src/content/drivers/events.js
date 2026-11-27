@@ -13,6 +13,9 @@ export function win(el) {
   return el.ownerDocument.defaultView;
 }
 
+// Re-renders can replace a control. An absent replacement is not a verified value.
+export const liveElement = (el) => el?.isConnected ? el : (el?.id ? el.ownerDocument.getElementById(el.id) : null);
+
 // Firefox content scripts see the page through Xray wrappers: values set and events built from
 // here do not always reach the page's own code as a person's would (Workday's React kept its
 // fields empty). Both are done in the page's realm when it is reachable (wrappedJSObject).
@@ -75,8 +78,9 @@ export function enter(el, { force = false } = {}) {
 // that save a field on blur (Workday) keep it empty: the events are then sent explicitly.
 export function leave(el, { force = false } = {}) {
   const hadFocus = el.ownerDocument.hasFocus?.() ?? true;
+  const wasActive = el.getRootNode().activeElement === el;
   if (typeof el.blur === "function") el.blur();
-  if (hadFocus && !force) return;
+  if (hadFocus && wasActive && !force) return;
   dispatch(el, makeEvent(el, "FocusEvent", "focusout", { bubbles: true }));
   dispatch(el, makeEvent(el, "FocusEvent", "blur", {}));
 }

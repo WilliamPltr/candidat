@@ -1,15 +1,16 @@
 // Driver: radio buttons, native or ARIA (buttons acting as options, as Oracle's "pills").
-import { enter, leave, waitUntil } from "./events.js";
+import { enter, leave, waitUntil, liveElement } from "./events.js";
 
-const isAria = (radio) => radio.getAttribute("role") === "radio" && radio.tagName !== "INPUT";
+const isAria = (radio) => radio.tagName !== "INPUT" && (radio.getAttribute("role") === "radio" || radio.hasAttribute("aria-pressed"));
+const selectedAttribute = (radio) => radio.hasAttribute("aria-pressed") ? "aria-pressed" : "aria-checked";
 
 export function fillRadio(field, optionIndex, { force = false } = {}) {
   const radio = field.optionEls[optionIndex];
   if (!radio) return false;
   // ARIA radio (a button acting as an option, never a submit button).
   if (isAria(radio)) {
-    if (radio.getAttribute("type") === "submit") return false;
-    if (radio.getAttribute("aria-checked") !== "true") radio.click();
+    if (radio.getAttribute("type") === "submit" || (radio.type === "submit" && radio.form)) return false;
+    if (radio.getAttribute(selectedAttribute(radio)) !== "true") radio.click();
     leave(radio, { force });
     return true;
   }
@@ -20,7 +21,7 @@ export function fillRadio(field, optionIndex, { force = false } = {}) {
   return true;
 }
 
-const isOn = (radio) => (isAria(radio) ? radio.getAttribute("aria-checked") === "true" : radio.checked);
+const isOn = (radio) => (isAria(radio) ? radio.getAttribute(selectedAttribute(radio)) === "true" : radio.checked);
 
 export const radioDriver = {
   name: "radio",
@@ -35,11 +36,11 @@ export const radioDriver = {
     return entry.optionIndex >= 0 && fillRadio(entry.field, entry.optionIndex);
   },
 
-  // The chosen option is on. A React pill takes a moment to reflect the click; one the page
-  // redrew in the meantime cannot be read any more, which is not a failure.
+  // The chosen option is on. A React pill can take a moment to reflect the click.
+  // A removed control needs a readable replacement before it can count as verified.
   async verify(entry) {
-    const radio = entry.field.optionEls[entry.optionIndex];
-    if (!radio?.isConnected) return true;
+    const radio = liveElement(entry.field.optionEls[entry.optionIndex]);
+    if (!radio) return false;
     return waitUntil(() => isOn(radio), isAria(radio) ? 500 : 0);
   },
 

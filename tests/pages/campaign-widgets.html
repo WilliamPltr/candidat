@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Local campaign regression portal</title><body>
+<h1>Local test portal - Paris, France</h1>
+<form id="application">
+<label for="first">First name *</label><input id="first" required>
+<label for="masked-phone">Phone</label><input id="masked-phone" type="tel" autocomplete="tel">
+<div role="group" aria-labelledby="cv-title" aria-required="true"><div id="cv-title">Resume/CV *</div><div><div><div><div><label for="cv">Attach</label><input id="cv" type="file"></div></div></div></div></div>
+<div data-controller="forms--inputs--upload"><label for="receipt-cv">Resume/CV</label><input id="receipt-cv" type="file"><span data-forms--inputs--upload-preview-target="name"></span><input type="hidden" data-forms--inputs--upload-preview-target="urlInput"></div>
+<h2>Education</h2><label for="degree-status">Degree Expected / Obtained</label><select id="degree-status"><option value="">Select</option><option>Expected</option><option>Obtained</option></select>
+<fieldset><legend>Date Degree Obtained</legend><label for="degree-month">Month</label><select id="degree-month" name="degree--MONTH"><option value="">mm</option><option>June</option><option>September</option></select><label for="degree-year">Year</label><select id="degree-year" name="degree--YEAR"><option value="">yyyy</option><option>2025</option><option>2027</option></select></fieldset>
+<label for="subject">Major</label><select id="subject"><option value="">Select</option><option>Analytical Finance</option><option>Construction Finance Management</option></select>
+<div><label for="study-country">Country of Study</label><input id="study-country" role="combobox" readonly aria-controls="study-countries"><input id="study-country-required" name="studyCountry" required aria-hidden="true" tabindex="-1" style="width:1px;height:1px;padding:0;border:0"><div id="study-countries" role="listbox" hidden></div></div>
+<fieldset><legend>From</legend><div><span id="year-display">YYYY</span><input id="start-year" role="spinbutton" aria-label="Year" style="width:.1px;height:.2px;padding:0;border:0"></div></fieldset>
+<fieldset><label for="source-question" class="is-required">How did you hear about Example?</label><label><input type="checkbox" name="Career fair">Career fair</label><label><input type="checkbox" name="Company careers website">Company careers website</label><label><input type="checkbox" name="Employee Referral">Employee Referral</label></fieldset>
+<div><div role="heading" aria-level="2">Easy Apply</div><test-parser></test-parser></div>
+<div><test-title data-test="section-title">Resume</test-title><test-resume></test-resume></div>
+<button type="submit">Submit application</button>
+</form>
+<div><label for="relocate">Are you willing to relocate?</label><div id="binary"><button aria-pressed="false">Yes</button><button aria-pressed="false">No</button><input type="checkbox" name="relocate" style="display:none"></div></div>
+<fieldset><legend>Can you commit to a 6-month full-time internship? (Monday to Friday)</legend><label><input type="radio" name="intern-commitment" value="Yes" required>Yes</label><label><input type="radio" name="intern-commitment" value="No">No</label></fieldset>
+<label for="availability-range">When is your availability (eg. Jan to Jun 2027)?</label><input id="availability-range">
+<label for="visa-status">Citizenship/Visa Status</label><select id="visa-status"><option value="">Select</option><option>Citizen</option><option>Permanent Resident</option><option>Require relevant work visa</option><option>Possess relevant work visa</option></select>
+<fieldset><legend>Can you commit full-time (5 days/week)?</legend><label><input type="radio" name="full-time" value="Yes">Yes</label><label><input type="radio" name="full-time" value="No">No</label></fieldset>
+<label for="named-english">Please rate your proficiency in the English language:</label><select id="named-english"><option value="">Select</option><option>B2 - Advanced</option><option>C1 - Operational</option></select>
+<section><h4>Languages</h4><div id="language-blocks"></div><button id="add-language" type="button">Add Another</button></section>
+<script>
+window.phoneChanges=0;const phone=document.getElementById('masked-phone');phone.oninput=()=>{const d=phone.value.replace(/\D/g,'');if(d.length===10&&d.startsWith('0'))phone.value='+33 '+d.slice(1);};phone.onchange=()=>window.phoneChanges++;
+
+window.receiptUploads=0;document.getElementById('receipt-cv').onchange=e=>{window.receiptUploads++;const name=e.target.files[0]?.name;e.target.value='';setTimeout(()=>{document.querySelector('[data-forms--inputs--upload-preview-target=name]').textContent=name;document.querySelector('[data-forms--inputs--upload-preview-target=urlInput]').value='https://uploads.example.test/TEST.pdf';},20)};
+
+for(const tag of ["test-parser","test-resume"]){document.querySelector(tag).attachShadow({mode:"open"}).innerHTML='<label for="file">Choose a file or drop it here</label><input id="file" type="file">';}
+
+const country=document.getElementById('study-country'),countries=document.getElementById('study-countries');country.onclick=()=>{countries.hidden=false;countries.innerHTML='<div role="option">France</div><div role="option">Spain</div>';for(const o of countries.children)o.onclick=()=>{country.value=o.textContent;document.getElementById('study-country-required').value=o.textContent;countries.innerHTML='';countries.hidden=true;}};
+window.testSubmissions=0;document.querySelector('form').onsubmit=e=>{e.preventDefault();window.testSubmissions++};
+for(const b of document.querySelectorAll('#binary button'))b.onclick=()=>{for(const x of b.parentElement.querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b));};
+document.getElementById('start-year').oninput=e=>document.getElementById('year-display').textContent=e.target.value;
+let n=0;function addLanguage(){n++;const b=document.createElement('div');b.innerHTML='<h5>Languages '+n+'</h5><label for="language-'+n+'">Language *</label><select id="language-'+n+'"><option value="">Select</option><option>French</option><option>English</option><option>Spanish</option></select><label for="level-'+n+'">Overall *</label><select id="level-'+n+'"><option value="">Select</option><option>Native</option><option>Fluent</option><option>Intermediate</option></select>';document.getElementById('language-blocks').append(b)}addLanguage();document.getElementById('add-language').onclick=addLanguage;
+</script></body></html>

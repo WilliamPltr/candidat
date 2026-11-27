@@ -2,21 +2,27 @@
   "name": "candidat",
   "version": "0.1.0",
   "private": true,
-  "description": "Pr\u00e9-remplit les formulaires de candidature. Usage personnel.",
+  "description": "Pré-remplit les formulaires de candidature. Usage personnel.",
   "type": "module",
   "scripts": {
-    "dev": "web-ext run --source-dir . --ignore-files context/** fixtures/** tests/** scripts/** profile.json CLAUDE.md README.md package.json package-lock.json dist/** --firefox=firefox --firefox-profile=$HOME/.candidat-firefox-profile --profile-create-if-missing --keep-profile-changes --pref=browser.download.folderList=2 --pref=browser.download.dir=$PWD/fixtures --pref=browser.download.useDownloadDir=true --start-url about:debugging#/runtime/this-firefox",
-    "lint": "web-ext lint --source-dir . --ignore-files context/** fixtures/** tests/** scripts/** profile.json CLAUDE.md README.md package.json package-lock.json dist/**",
-    "test": "node --test \"tests/**/*.test.js\"",
-    "build": "web-ext build --source-dir . --ignore-files context/** fixtures/** tests/** scripts/** profile.json CLAUDE.md README.md package.json package-lock.json dist/** --artifacts-dir dist --overwrite-dest",
+    "dev": "web-ext run --source-dir . --ignore-files credentials*.json test-results/** .env .env.* context/** fixtures/** tests/** scripts/** profile.json CLAUDE.md README.md package.json package-lock.json dist/** --firefox=firefox --firefox-profile=$HOME/.candidat-firefox-profile --profile-create-if-missing --keep-profile-changes --pref=browser.download.folderList=2 --pref=browser.download.dir=$PWD/fixtures --pref=browser.download.useDownloadDir=true --start-url about:debugging#/runtime/this-firefox",
+    "lint": "web-ext lint --source-dir . --ignore-files credentials*.json test-results/** .env .env.* context/** fixtures/** tests/** scripts/** profile.json CLAUDE.md README.md package.json package-lock.json dist/**",
+    "test": "node --test \"tests/*.test.js\"",
+    "build": "web-ext build --source-dir . --ignore-files credentials*.json test-results/** .env .env.* context/** fixtures/** tests/** scripts/** profile.json CLAUDE.md README.md package.json package-lock.json dist/** --artifacts-dir dist --overwrite-dest",
     "analyze": "node scripts/analyze-fixtures.js",
-    "dev:debug": "web-ext run --source-dir . --ignore-files context/** fixtures/** tests/** scripts/** profile.json CLAUDE.md README.md package.json package-lock.json dist/** --firefox=firefox --firefox-profile=$HOME/.candidat-firefox-profile --profile-create-if-missing --keep-profile-changes --pref=browser.download.folderList=2 --pref=browser.download.dir=$PWD/fixtures --pref=browser.download.useDownloadDir=true --start-url about:debugging#/runtime/this-firefox --arg=--remote-debugging-port=9222",
+    "dev:debug": "web-ext run --source-dir . --ignore-files credentials*.json test-results/** .env .env.* context/** fixtures/** tests/** scripts/** profile.json CLAUDE.md README.md package.json package-lock.json dist/** --firefox=firefox --firefox-profile=$HOME/.candidat-firefox-profile --profile-create-if-missing --keep-profile-changes --pref=browser.download.folderList=2 --pref=browser.download.dir=$PWD/fixtures --pref=browser.download.useDownloadDir=true --start-url about:debugging#/runtime/this-firefox --arg=--remote-debugging-port=9222",
     "watch": "node scripts/watch.js",
     "dev:fill": "node scripts/fill.js",
-    "dev:profile": "node scripts/profile.js"
+    "dev:profile": "node scripts/profile.js",
+    "build:chromium": "node scripts/build-chromium.js",
+    "test:chromium": "node --test tests/browser/*.test.js",
+    "test:firefox": "node scripts/firefox/smoke.js",
+    "dev:chromium": "node scripts/chromium/run.js"
   },
   "devDependencies": {
     "jsdom": "^29.1.1",
-    "web-ext": "^8.0.0"
+    "playwright": "^1.64.1",
+    "web-ext": "^8.0.0",
+    "webextension-polyfill": "^0.12.0"
   }
 }

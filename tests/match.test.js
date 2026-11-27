@@ -73,7 +73,7 @@ test("plan: already filled, unknown and file fields", async () => {
     field("Phone number", "tel", "+33 6 00 00 00 00"),
     field("Country", "select", "France", ["Spain", "France"]),
     field("Current location", "text", "Lyon, France"),
-  ], { identity: { phone: "0600000000" }, address: { country: "France", city: "Paris" } });
+  ], { identity: { phone: "0600000000", phoneCountryCode: "+33" }, address: { country: "France", city: "Paris" } });
   assert.equal(phone.status, "skip", "same number, other format");
   assert.equal(country.status, "skip", "same option");
   assert.equal(guess.status, "skip", "a guessed answer never replaces the page's value");

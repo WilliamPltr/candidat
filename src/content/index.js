@@ -5,7 +5,7 @@ import { planFill } from "./match.js";
 import { applyEntry, optionSignature, waitForDependents } from "./fill.js";
 import { clearMarks, markField, unmarkField } from "./highlight.js";
 import { capturePage as captureSnapshot } from "./capture.js";
-import { detectJobRegion } from "./job-context.js";
+import { detectJobRegionContext } from "./job-context.js";
 import { addMissingBlocks, addMissingLanguages } from "./items.js";
 import { normalizeText } from "../shared/normalize.js";
 
@@ -127,7 +127,7 @@ async function refillLost(applied, profile, jobRegion, documents, { watchMs = 50
 const visibleFieldCount = () => extractFields(document).length;
 
 // `jobRegion`: zone chosen in the popup or remembered for this site; detected on the page otherwise.
-export async function fillPage({ profile, overwrite = false, jobRegion: chosenRegion = null, documents = null }) {
+export async function fillPage({ profile, overwrite = false, jobRegion: chosenRegion = null, fallbackJobRegion = null, documents = null }) {
   clearMarks();
   // ignored: optional fields we cannot fill. They are left alone, unmarked and out of the counts.
   const report = { ats: "generic", total: 0, filled: 0, ai: 0, review: 0, unknown: 0, skipped: 0, ignored: 0, replaced: 0 };
@@ -140,10 +140,12 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
   } catch (err) {
     console.warn("Candidat: adding blocks stopped", err);
   }
-  const detected = detectJobRegion(document, extractFields(document));
-  const jobRegion = chosenRegion ?? detected;
+  const regionContext = detectJobRegionContext(document, extractFields(document));
+  const detected = regionContext.region;
+  const jobRegion = chosenRegion ?? detected ?? (regionContext.ambiguous ? null : fallbackJobRegion);
   report.jobRegion = jobRegion;
   report.jobRegionDetected = detected;
+  report.jobRegionAmbiguous = regionContext.ambiguous;
   const title = [document.title, ...[...document.querySelectorAll("h1, h2")].map((h) => h.textContent)].join(" ");
   const replan = () => planFill(extractFields(document), profile, { overwrite, jobRegion, documents, title })
     .filter((e) => !elementsOf(e.field).some((el) => handled.has(el)));
@@ -177,7 +179,7 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
     // Two school blocks never get the same school (the partner school is each one's fallback).
     if (SCHOOL_KEY.test(entry.profileKey ?? "") && entry.field.kind !== "select") {
       const taken = seen.filter((e) => e !== entry && SCHOOL_KEY.test(e.profileKey ?? "")).map((e) => e.chosen ?? e.field.currentValue).filter(Boolean);
-      entry.exclude = [...(entry.exclude ?? []), ...taken.map(normalizeText)];
+      entry.exclude = [...(entry.exclude ?? []), ...taken.map(normalizeText).filter(t => !/^(other|autre)(?: not listed)?$/.test(t))];
     }
     const changed = await applyEntry(entry, documents);
     traceStep("fill", entry, changed);
@@ -190,7 +192,7 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
     if (changed && entry.note === "replaced") report.replaced++;
     if (changed && entry.searchStatus) {
       entry.status = entry.searchStatus;
-      entry.note = "search";
+      if (!["school-not-listed", "field-of-study-equivalence"].includes(entry.note)) entry.note = "search";
     }
     report[entry.status]++;
     markField(entry.field, entry.status);
@@ -220,6 +222,10 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
   // were still empty when planned (loaded after an earlier answer) get another chance as well.
   for (let round = 0; round < 3; round++) {
     await sleep(round === 0 ? 250 : 600);
+    // An intermediate page can paint its Add buttons after the initial pass. Recheck within
+    // this bounded pass, so repeatable sections do not require another user click on Fill.
+    try { report.blocksAdded += await addMissingBlocks(profile); }
+    catch (err) { console.warn("Candidat: adding late blocks stopped", err); }
     for (const entry of seen) {
       if (entry.note !== "no-matching-option" || entry.field.options.length > 0 || entry.retried) continue;
       entry.retried = true;

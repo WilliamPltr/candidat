@@ -2,18 +2,19 @@
 // list is open; an option can open a sub-list ("Website" > "Company careers site").
 import { isVisible } from "../extract.js";
 import { chooseOption } from "../match.js";
-import { dispatch, makeEvent, mouse, sleep, waitUntil } from "./events.js";
+import { dispatch, makeEvent, mouse, sleep, waitUntil, liveElement } from "./events.js";
 
 const PLACEHOLDER_TEXT = /^(select( one)?|choose( one)?|s[ée]lectionner( une option)?|choisir|--+)\W*$/i;
 const hasChoice = (button) => !PLACEHOLDER_TEXT.test(button.textContent.trim());
+const OPTION = '[role="option"]:not([data-automation-id="selectedItem"])';
 
 // The open list: the one the button controls, else the visible listbox that appeared.
 function openListbox(button) {
   const doc = button.ownerDocument;
   const id = button.getAttribute("aria-controls") || button.getAttribute("aria-owns");
   const own = id ? doc.getElementById(id) : null;
-  if (own && own.querySelector('[role="option"]')) return own;
-  return [...doc.querySelectorAll('[role="listbox"]')].find((l) => isVisible(l) && l.querySelector('[role="option"]')) ?? null;
+  if (own && own.querySelector(OPTION)) return own;
+  return [...doc.querySelectorAll('[role="listbox"]')].find((l) => isVisible(l) && l.querySelector(OPTION)) ?? null;
 }
 
 async function listboxOptions(button, previous = "", { timeoutMs = 3000, pollMs = 100 } = {}) {
@@ -21,7 +22,7 @@ async function listboxOptions(button, previous = "", { timeoutMs = 3000, pollMs 
   for (let waited = 0; waited < timeoutMs; waited += pollMs) {
     await sleep(pollMs);
     const list = openListbox(button);
-    const options = list ? [...list.querySelectorAll('[role="option"]')].filter((o) => o.getAttribute("aria-disabled") !== "true") : [];
+    const options = list ? [...list.querySelectorAll(OPTION)].filter((o) => o.getAttribute("aria-disabled") !== "true") : [];
     const signature = options.map((o) => o.textContent.trim()).join("|");
     if (options.length && signature === last && signature !== previous) return options;
     last = signature;
@@ -60,7 +61,7 @@ export async function fillListbox(button, choice) {
 export const listboxDriver = {
   name: "listbox",
   detect: (entry) => entry.field.kind === "listbox" && Boolean(entry.choice),
-  read: (field) => (hasChoice(field.element) ? field.element.textContent.trim() : null),
+  read: (field) => { const button = liveElement(field.element); return button && hasChoice(button) ? button.textContent.trim() : null; },
   options: () => null, // only known once the list is open
 
   async write(entry) {
@@ -69,8 +70,9 @@ export const listboxDriver = {
 
   // The button shows a choice now (the page may take a moment to draw it).
   async verify(entry) {
-    const button = entry.field.element;
-    if (!button.isConnected) return true;
-    return waitUntil(() => hasChoice(button), 400);
+    return waitUntil(() => {
+      const button = liveElement(entry.field.element);
+      return Boolean(button && hasChoice(button) && chooseOption([button.textContent.trim()], entry.choice) === 0);
+    }, 400);
   },
 };

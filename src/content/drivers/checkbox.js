@@ -28,7 +28,7 @@ export const checkboxDriver = {
   async verify(entry) {
     await sleep(150);
     const box = liveBox(entry.field.element);
-    return !box || box.checked;
+    return Boolean(box?.checked);
   },
 
   // Second attempt: the focus events sent explicitly, on the box as the page now has it.
@@ -68,7 +68,7 @@ export const checkboxGroupDriver = {
   async verify(entry) {
     return (entry.optionIndexes ?? []).every((i) => {
       const box = liveBox(entry.field.optionEls[i]);
-      return !box || box.checked;
+      return Boolean(box?.checked);
     });
   },
 };

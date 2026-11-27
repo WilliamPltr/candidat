@@ -26,6 +26,7 @@ const REGIONS = {
 const LOCATION_SELECTOR = [
   '[class*="location" i]', '[data-qa*="location" i]', '[data-automation-id*="location" i]',
   '[itemprop="jobLocation"]', '[id*="location" i]',
+  '[data-ui="job-location-tooltip"]',
 ].join(", ");
 
 // Menus list other applications ("My applications": London, Paris...): never read them.
@@ -38,6 +39,13 @@ function locationTexts(doc) {
     if (h.closest(IGNORED)) continue;
     const t = h.textContent.trim();
     if (t && t.length <= 200) texts.push(t);
+    // Some posting summaries use "Location" as a heading and the place in the next paragraph.
+    if (/^(location|locations|job location|lieu du poste)$/i.test(t)) {
+      const place = h.nextElementSibling;
+      if (place?.tagName === "P" && !place.querySelector("input, select, textarea") && place.textContent.trim().length <= 120) {
+        texts.push(place.textContent.trim());
+      }
+    }
   }
   // The job's address often names its place: Workday ".../job/Miami/2027-...".
   const path = doc.location?.pathname ?? "";
@@ -59,30 +67,40 @@ function locationTexts(doc) {
 // Answers the candidate already gave about the job itself ("What Region are you applying to?",
 // a city in a "Position Preference" section). Fields about the candidate (current location,
 // address) never count.
-const JOB_FIELD = /\b(applying|apply|applied)\b|\b(position|job|role|work|office|preferred) (location|city|region|country|office)\b|\blocation of (the )?(role|position|job)\b/;
+const JOB_FIELD = /\b(applying|apply|applied)\b|\b(position|job|role|work|office|preferred|desired) (location|city|region|country|office)\b|\blocation of (the )?(role|position|job)\b/;
 const JOB_SECTION = /\b(position|role|job|poste|preference|opportunit)/;
-const CANDIDATE_FIELD = /\b(current|home|your|residence|address|nationality|citizenship|alternative)\b/;
+const CANDIDATE_FIELD = /\b(current|home|residence|address|nationality|citizenship|alternative)\b/;
 function chosenJobPlaces(fields) {
-  return fields.filter((f) => f.currentValue && (f.kind === "select" || f.kind === "radio" || f.kind === "combobox"))
+  return fields.filter((f) => f.currentValue && ["select", "radio", "combobox", "checkboxes"].includes(f.kind))
     .filter((f) => {
       const label = normalizeText(f.label);
       if (CANDIDATE_FIELD.test(label)) return false;
-      return JOB_FIELD.test(label) || (/\b(city|region|location|office|country)\b/.test(label) && JOB_SECTION.test(normalizeText(f.section ?? "")));
+      return JOB_FIELD.test(label) || (!/\byour\b/.test(label) && /\b(city|region|location|office|country)\b/.test(label) && JOB_SECTION.test(normalizeText(f.section ?? "")));
     })
     .map((f) => f.currentValue);
 }
 
 // "EU" | "UK" | "Switzerland" | "US" | "Other" | null when unknown or ambiguous.
 // `fields`: the form as extracted, for the job's place chosen in it.
-export function detectJobRegion(doc = document, fields = []) {
+function regionsIn(texts) {
   const scores = Object.fromEntries(Object.keys(REGIONS).map((r) => [r, 0]));
-  for (const text of [...locationTexts(doc), ...chosenJobPlaces(fields)]) {
+  for (const text of texts) {
     const t = ` ${normalizeText(text)} `;
     for (const [region, names] of Object.entries(REGIONS)) {
       if (names.some((n) => t.includes(` ${n} `))) scores[region]++;
     }
   }
-  const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
-  if (ranked[0][1] === 0 || ranked[0][1] === ranked[1][1]) return null;
-  return ranked[0][0];
+  return Object.keys(scores).filter(region => scores[region] > 0);
+}
+
+// Explicit office choices disambiguate a multi-location posting. An ambiguous posting must
+// not inherit another job's automatically remembered region from the same ATS hostname.
+export function detectJobRegionContext(doc = document, fields = []) {
+  const selected = regionsIn(chosenJobPlaces(fields));
+  const regions = selected.length ? selected : regionsIn(locationTexts(doc));
+  return { region: regions.length === 1 ? regions[0] : null, ambiguous: regions.length > 1 };
+}
+
+export function detectJobRegion(doc = document, fields = []) {
+  return detectJobRegionContext(doc, fields).region;
 }

@@ -1,5 +1,5 @@
 // Driver: native <select>, and the wait for lists that depend on one (country -> region).
-import { isVisible } from "../extract.js";
+import { isVisible, isPlaceholderOption } from "../extract.js";
 import { fire, leave, setNativeValue, sleep } from "./events.js";
 
 export function fillSelect(field, optionIndex, { force = false } = {}) {
@@ -16,7 +16,7 @@ export function fillSelect(field, optionIndex, { force = false } = {}) {
 
 // Identity of a select's option list: changes when the page loads, replaces or empties it.
 export function optionSignature(select) {
-  const real = [...select.options].filter((o) => o.value !== "");
+  const real = [...select.options].filter((o) => !isPlaceholderOption(o));
   return `${real.length}|${real[0]?.value ?? ""}|${real[real.length - 1]?.value ?? ""}|${select.disabled}`;
 }
 
@@ -25,10 +25,10 @@ export function optionSignature(select) {
 export function liveSelect(el) {
   if (el.isConnected) return el;
   const doc = el.ownerDocument;
-  return (el.id && doc.getElementById(el.id)) || (el.name && doc.querySelector(`select[name="${CSS.escape(el.name)}"]`)) || null;
+  return (el.id && doc.getElementById(el.id)) || (el.name && [...doc.querySelectorAll("select")].find(s => s.name === el.name)) || null;
 }
 
-const hasRealOptions = (select) => [...select.options].some((o) => o.value !== "");
+const hasRealOptions = (select) => [...select.options].some((o) => !isPlaceholderOption(o));
 
 // Waits until one of the dependent selects is ready: its option list changed (loaded, swapped for
 // the country's regions...) or it got enabled. A replaced element only counts once the new one has
@@ -66,7 +66,7 @@ export const nativeSelectDriver = {
   read(field) {
     const live = liveSelect(field.element);
     const selected = live?.selectedOptions?.[0];
-    return selected && selected.value !== "" ? selected.textContent.trim() : null;
+    return selected && !isPlaceholderOption(selected) ? selected.textContent.trim() : null;
   },
   options: (field) => field.options,
 
@@ -74,11 +74,10 @@ export const nativeSelectDriver = {
     return entry.optionIndex >= 0 && fillSelect(entry.field, entry.optionIndex);
   },
 
-  // The option is the one selected. A list the page replaced is looked up again; one that went
-  // away with its block is not a failure.
+  // The requested option must still be selected, on a readable replacement when redrawn.
   async verify(entry) {
     const live = liveSelect(entry.field.element);
-    if (!live) return true;
+    if (!live) return false;
     return live.value === entry.field.optionEls[entry.optionIndex]?.value;
   },
 

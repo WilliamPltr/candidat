@@ -11,6 +11,8 @@ Une extension Firefox qui :
 4. remplit les champs et colore chacun selon son statut (rempli, à vérifier, non reconnu)
 5. mémorise les associations apprises pour ne plus jamais appeler le LLM sur un champ déjà vu
 
+Décision du 2026-10-25 : utiliser Chromium comme navigateur principal des tests autonomes, tout en conservant le moteur commun et la cible Firefox. Le pilote de test est autorisé à se connecter et à avancer entre les étapes ; la soumission reste manuelle et le bouton « Remplir » reste limité à l'étape courante. Voir `TEST_AUTONOMY.md`.
+
 ## Utilisateur
 Une seule personne : moi. Candidatures en finance (banque privée, gestion de fortune, M&A, sales & trading) en France, Suisse, Royaume-Uni. Formulaires en français et en anglais.
 
