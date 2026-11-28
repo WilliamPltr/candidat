@@ -367,6 +367,12 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
 }
 
 export { clearMarks };
+export { frameHints } from "./frames.js";
+
+// Fields this frame holds: the background fills the frame with the most (forms embedded in a frame).
+export function countFields() {
+  return extractFields(document).filter((f) => f.kind !== "file" && isVisible(f.element)).length;
+}
 
 // "Retenir cette page" (popup): every answer of the page the rules do not cover.
 export function learnPage() {

@@ -8,7 +8,11 @@ const ERRORS = {
   "page-unavailable": "Impossible de lire cette page. Ouvre un formulaire de candidature.",
 };
 
+let frameOrigin = null;
 function showReport(report) {
+  frameOrigin = report.frameNeedsAccess ?? null;
+  $("frame-hint").hidden = !frameOrigin;
+  if (frameOrigin) $("frame-origin").textContent = new URL(frameOrigin).hostname;
   $("ats").textContent = ATS_LABELS[report.ats] ?? report.ats;
   $("n-filled").textContent = report.filled;
   $("n-ai").textContent = report.ai;
@@ -42,7 +46,7 @@ function showReport(report) {
   const company = report.company ? ` Entreprise : ${report.company}.` : "";
   const ignored = report.ignored ? ` ${report.ignored} facultatif${report.ignored > 1 ? "s" : ""} ignoré${report.ignored > 1 ? "s" : ""}.` : "";
   const blocking = report.unknown ? ` ${report.unknown} obligatoire${report.unknown > 1 ? "s" : ""} à compléter.` : "";
-  $("step").textContent = report.total ? `${report.total} champs analysés.${blocking}${remembered}${blocks}${items}${replaced}${kept}${ignored}${aiNote}${company}${zone}` : `Aucun champ à remplir sur cette page.${kept}${ignored}`;
+  $("step").textContent = report.total ? `${report.total} champs analysés.${blocking}${remembered}${blocks}${items}${replaced}${kept}${ignored}${aiNote}${company}${zone}${report.inFrame ? " Formulaire rempli dans son cadre." : ""}` : `Aucun champ à remplir sur cette page.${kept}${ignored}`;
 }
 
 async function send(type, extra = {}) {
@@ -76,6 +80,15 @@ $("save-link").addEventListener("click", async (e) => {
   $("step").textContent = "Enregistrement de la page...";
   const response = await send(MSG.SAVE_FIXTURE);
   if (response) $("step").textContent = `Page enregistrée dans fixtures/ (${response.filename}, ${response.kilobytes} Ko).`;
+});
+
+// Access to the site of an embedded form: asked for that site only, from the user's click.
+$("frame-grant").addEventListener("click", async (e) => {
+  e.preventDefault();
+  if (!frameOrigin) return;
+  const granted = await browser.permissions.request({ origins: [`${frameOrigin}/*`] }).catch(() => false);
+  $("step").textContent = granted ? "Accès accordé. Clique sur Remplir." : "Accès refusé : le cadre ne peut pas être rempli.";
+  if (granted) $("frame-hint").hidden = true;
 });
 
 $("learn-link").addEventListener("click", async (e) => {

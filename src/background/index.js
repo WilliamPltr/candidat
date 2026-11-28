@@ -50,6 +50,39 @@ async function callContent(command, payload, tabId = null, frameId = null) {
   return result?.result;
 }
 
+// Every frame of the tab the extension may reach: [{ frameId, result }].
+async function callAllFrames(command, tabId) {
+  try {
+    return await browser.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      func: runInPage,
+      args: [browser.runtime.getURL(CONTENT_ENTRY), command, null],
+    });
+  } catch {
+    return [];
+  }
+}
+
+// The frame that holds the application: the page itself, or a frame of an ATS embedded in it
+// (Greenhouse, Lever, iCIMS on a career site) when it has more fields. A frame the extension may not
+// reach yet is reported, so the popup can ask for access to its site.
+const MIN_FORM_FIELDS = 3;
+// Frame filled last in each tab, so "Retenir cette page" reads the same one.
+const lastFrame = new Map();
+async function pickFrame(tabId) {
+  const hints = await callContent("frameHints", null, tabId, 0).catch(() => []);
+  if (!hints?.length) return { frameId: null };
+  const counts = (await callAllFrames("countFields", tabId)).filter((r) => typeof r.result === "number");
+  const top = counts.find((r) => r.frameId === 0)?.result ?? 0;
+  const best = counts.filter((r) => r.frameId !== 0).sort((a, b) => b.result - a.result)[0];
+  if (best && best.result >= MIN_FORM_FIELDS && best.result > top) return { frameId: best.frameId };
+  if (top >= MIN_FORM_FIELDS) return { frameId: null };
+  for (const origin of hints) {
+    if (!(await browser.permissions.contains({ origins: [`${origin}/*`] }))) return { frameId: null, needsAccess: origin };
+  }
+  return { frameId: null };
+}
+
 async function loadProfile() {
   const stored = await browser.storage.local.get(STORAGE_KEYS.profile);
   return stored[STORAGE_KEYS.profile] ? normalizeProfile(stored[STORAGE_KEYS.profile]) : null;
@@ -108,13 +141,16 @@ async function handle(message, sender) {
       const remembered = host ? regions[host] : null;
       const documents = (await browser.storage.local.get(STORAGE_KEYS.documents))[STORAGE_KEYS.documents] ?? null;
       const memory = Object.values((await loadMemory()).records);
+      const tabId = named ? namedTab : await activeTabId();
+      const frame = namedFrame === null ? await pickFrame(tabId) : { frameId: namedFrame };
+      lastFrame.set(tabId, frame.frameId);
       // An event page is stopped after 30 seconds without an extension call; a long fill must not be.
       const keepAlive = setInterval(() => browser.runtime.getPlatformInfo(), 10_000);
       let report;
       try {
         report = await callContent("fillPage", { profile, overwrite: false,
           jobRegion: remembered?.manual ? remembered.region : null,
-          fallbackJobRegion: remembered?.manual ? null : remembered?.region ?? null, documents, memory }, namedTab, namedFrame);
+          fallbackJobRegion: remembered?.manual ? null : remembered?.region ?? null, documents, memory }, tabId, frame.frameId);
       } finally {
         clearInterval(keepAlive);
       }
@@ -123,7 +159,7 @@ async function handle(message, sender) {
         regions[host] = { region: report.jobRegionDetected, manual: false };
         await browser.storage.local.set({ jobRegionByHost: regions });
       }
-      return { ok: true, report: { ...report, jobRegionManual: Boolean(remembered?.manual) } };
+      return { ok: true, report: { ...report, jobRegionManual: Boolean(remembered?.manual), inFrame: frame.frameId > 0, frameNeedsAccess: frame.needsAccess ?? null } };
     }
     if (message.type === MSG.GET_JOB_REGION) {
       const host = hostOf((await activeTab()).url);
@@ -148,7 +184,10 @@ async function handle(message, sender) {
       if (!profile || !Array.isArray(message.fields)) return { ok: true, answers: [], calls: 0 };
       return { ok: true, ...(await answerFields({ settings, profile, fields: message.fields, job: message.job ?? {}, storage: browser.storage.local })) };
     }
-    if (message.type === MSG.LEARN_PAGE) return { ok: true, ...(await callContent("learnPage", null, namedTab, namedFrame)) };
+    if (message.type === MSG.LEARN_PAGE) {
+      const tabId = named ? namedTab : await activeTabId();
+      return { ok: true, ...(await callContent("learnPage", null, tabId, namedFrame ?? lastFrame.get(tabId) ?? null)) };
+    }
     if (message.type === MSG.CLEAR_MARKS) {
       await callContent("clearMarks");
       return { ok: true };
