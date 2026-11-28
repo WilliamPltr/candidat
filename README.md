@@ -1,56 +1,78 @@
 # Candidat
 
-Extension Firefox personnelle qui pré-remplit les formulaires de candidature (stages, graduate programmes).
-Elle remplit, signale ce qui reste à vérifier, et s'arrête : la relecture et l'envoi restent manuels.
-Usage strictement personnel, non publiée.
+A Firefox extension that fills in job application forms for me, then stops. I check the page and click Submit myself.
 
-## Démarrer
+I started it while applying for finance internships in France, the UK and Switzerland. Every portal (Workday, Greenhouse, Oracle, SuccessFactors, the banks' own sites...) asks for the same things in a slightly different way, and typing my school, my dates and my languages for the fortieth time was not a good use of an evening. Candidat reads the form, matches each field to my profile and writes the answer the way the widget expects it: typed, picked in a list, searched in a combobox, attached as a file.
+
+The interface is in French, since that is who it was built for. The code and the docs are in English.
+
+## What fills the fields
+
+For each field, in this order:
+
+1. **The profile**, through about 150 French and English label rules (`src/content/rules.js`). Rules know when a label is about someone else ("Your manager's email", "Téléphone de votre maître de stage") and leave it alone.
+2. **The answer memory.** What you type by hand after a fill is remembered: the office you prefer, your level in Python, why you are interested in the bank. The next form that asks the same question, even worded differently, gets the same answer. Corrections you make to a field the extension filled are kept for that site.
+3. **An LLM, if you want one.** With an Anthropic or Mistral key in the options, the questions still empty are sent in one call per page. Those answers are marked in purple and always left for you to check.
+
+Every write is read back. If the page did not keep the value, the field is marked "À vérifier" instead of being counted as filled.
+
+Some things it never does:
+
+- click Submit, Next or anything that sends the application;
+- overwrite a value you typed;
+- answer a diversity question you left empty in your profile;
+- send anything anywhere, except the optional LLM call to the provider you chose.
+
+## Getting started
+
+You need Node 20 or later and Firefox 128 or later.
 
 ```sh
 npm install
-npm run dev        # Firefox de dev avec l'extension (profil permanent ~/.candidat-firefox-profile)
+npm run dev     # opens a development Firefox with the extension loaded
 ```
 
-Puis, dans les options de l'extension : importer un profil JSON (modèle : `context/profile.example.json`,
-à copier en `profile.json`, ignoré par git), ajouter le CV, saisir la clé API.
+Then, in the extension options:
 
-## Commandes
+1. Import a profile. `profile.example.json` is a fictional one to start from: copy it to `profile.json` (ignored by git) and edit it, or import your CV with "Compléter le profil avec le CV" (needs an Anthropic key).
+2. Add your CV (PDF) and, if you have one, a cover letter.
+3. Optionally, add an API key for the LLM step.
 
-| Commande | Rôle |
+Open an application form, click the extension icon, then **Remplir**. Fields go green (filled), orange (to check), purple (filled by the LLM) or red (required and still empty). **Champ suivant** scrolls to the next one that needs you.
+
+## Commands
+
+| Command | What it does |
 |---|---|
-| `npm run dev` | `web-ext run`, rechargement automatique |
-| `npm test` | tests (node --test + jsdom) |
+| `npm run dev` | Firefox with the extension, reloaded on every change |
+| `npm test` | the test suite (`node --test` + jsdom, about 220 tests) |
 | `npm run lint` | `web-ext lint` |
-| `npm run build` | archive dans `dist/` |
-| `npm run analyze` | ce que les règles ou le profil ne couvrent pas, pour chaque page de `fixtures/` |
-| `npm run dev:debug`, `npm run watch` | diagnostic en direct d'un portail |
-| `npm run test:firefox` | scénario commun dans Firefox réel, avec profil éphémère (`FIREFOX_BIN` configurable) |
-| `npm run test:chromium` | tests de l'extension réelle dans Chromium, sur un portail local fictif |
-| `npm run build:chromium` | paquet de test Chromium dans `dist/chromium/` |
-| `npm run dev:chromium -- --url <adresse>` | inspection d'un portail dans un profil Chromium dédié |
+| `npm run build` | zip in `dist/` |
+| `npm run analyze` | for each saved page in `fixtures/`, what the rules or the profile do not cover |
+| `npm run test:chromium` | the real extension in Chromium on a local test portal (`npx playwright install chromium` first) |
+| `npm run test:firefox` | the same scenario in a real Firefox |
+| `npm run dev:debug`, `npm run watch` | live diagnosis of a portal over WebDriver BiDi |
 
-## Ce qui remplit les champs
+`tools/sign.py` signs an unlisted build with Mozilla, so it can be installed in a normal Firefox.
 
-1. Le profil, par des règles FR/EN (`src/content/rules.js`), avec des vetos contre les faux positifs.
-2. La mémoire des réponses : ce que tu as répondu aux questions hors profil, appris tout seul après
-   « Remplir » (options : « Mémoire des réponses »).
-3. L'IA (clé Anthropic ou Mistral dans les options) pour ce qui reste, en un appel par page, réponses
-   marquées « IA · à vérifier ». Sans clé, cette étape est sautée.
+## How it is built
 
-Le popup propose aussi « Retenir cette page », « Champ suivant » et l'accès aux formulaires
-embarqués dans un cadre. Les options lisent le CV pour compléter un profil vide.
+Plain JavaScript modules, no framework, no bundler and no runtime dependency. One generic engine handles every portal; the quirks of each widget live in `src/content/drivers/`, one file per widget type, all with the same detect / write / verify contract.
 
-## Documentation
+- [docs/how-it-works.md](docs/how-it-works.md): the pipeline, the memory, the LLM call, the drivers.
+- [docs/portals.md](docs/portals.md): what I learned about each portal.
+- [docs/design.md](docs/design.md): the look. It borrows from Mac OS 8 and the 1998 iMac colours, with every icon drawn from scratch (`docs/design-preview.html` is the mockup).
 
-Tout est dans `context/` : objectif et périmètre (`PROJECT.md`), architecture, feuille de route,
-système visuel (`DESIGN.md`, maquette `design-preview.html`), notes par portail.
-Les tests autonomes (connexion, étapes, captures et arrêt avant envoi) sont décrits dans
-[`context/TEST_AUTONOMY.md`](context/TEST_AUTONOMY.md). Installer leur navigateur avec
-`npx playwright install chromium` après `npm install`.
+## Where it stands
 
-## Données personnelles
+It works well on the portals I used it on: Workday, Greenhouse, Lever, SmartRecruiters, Oracle Recruiting Cloud and Taleo, SuccessFactors, Teamtailor, Recruitee, Welcome to the Jungle and a few Select2-based bank portals. New portals still surprise it now and then, which is what `npm run analyze` and the "Enregistrer la page" link in the popup are for: save the page, see what was missed, fix the rule or the driver.
 
-Aucune dans le dépôt. Le profil et les documents vivent dans `browser.storage.local`.
-`profile.json`, les PDF et les pages enregistrées dans `fixtures/` sont ignorés par git.
+Things I would like to add: a small floating window on the page instead of the popup, and per-step resume on multi-page forms.
 
-Campagne avec profil fictif, comptes dédiés, résultats et limites : [journal du 25 octobre 2026](context/CAMPAIGN_2026-10-25.md).
+## Your data
+
+The profile, the CV, the answer memory and the API key stay in the extension's local storage. Nothing is synced. Saved pages go to `fixtures/`, which git ignores, and the snapshot removes typed values before saving.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
