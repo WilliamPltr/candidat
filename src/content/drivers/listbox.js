@@ -5,8 +5,19 @@ import { chooseOption } from "../match.js";
 import { dispatch, makeEvent, mouse, sleep, waitUntil, liveElement } from "./events.js";
 
 const PLACEHOLDER_TEXT = /^(select( one)?|choose( one)?|s[ée]lectionner( une option)?|choisir|--+)\W*$/i;
-const hasChoice = (button) => !PLACEHOLDER_TEXT.test(button.textContent.trim());
+// Same as extract.js: a prompt sentence in place of a value ("Sélectionnez votre civilité", "Please choose a title").
+const LIST_PROMPT = /^(s[ée]lectionne[rz]|choisisse[z]|veuillez (s[ée]lectionner|choisir)|please (select|choose))\b/i;
+const hasChoice = (button) => { const text = button.textContent.trim(); return !PLACEHOLDER_TEXT.test(text) && !LIST_PROMPT.test(text); };
 const OPTION = '[role="option"]:not([data-automation-id="selectedItem"])';
+// Text of an option, once: some lists print it twice (a screen-reader copy and a visible label).
+function optionText(option) {
+  const text = option.textContent.replace(/\s+/g, " ").trim();
+  for (const half of [(text.length - 1) / 2, text.length / 2]) {
+    const a = text.slice(0, Math.floor(half)), b = text.slice(Math.ceil(half)).trim();
+    if (a.trim().length > 1 && a.trim() === b) return b;
+  }
+  return text;
+}
 
 // The open list: the one the button controls, else the visible listbox that appeared.
 function openListbox(button) {
@@ -23,7 +34,7 @@ async function listboxOptions(button, previous = "", { timeoutMs = 3000, pollMs 
     await sleep(pollMs);
     const list = openListbox(button);
     const options = list ? [...list.querySelectorAll(OPTION)].filter((o) => o.getAttribute("aria-disabled") !== "true") : [];
-    const signature = options.map((o) => o.textContent.trim()).join("|");
+    const signature = options.map(optionText).join("|");
     if (options.length && signature === last && signature !== previous) return options;
     last = signature;
   }
@@ -40,11 +51,13 @@ export async function fillListbox(button, choice) {
   for (let level = 0; level < 3; level++) {
     const options = await listboxOptions(button, previous);
     if (!options.length) break;
-    const texts = options.map((o) => o.textContent.trim());
+    const texts = options.map(optionText);
     const index = chooseOption(texts, choice);
     if (index < 0) break;
     previous = texts.join("|");
-    const option = options[index];
+    // An option holding a label (a hidden radio behind it, Crédit Agricole) reacts to that label:
+    // the click still bubbles to the option for lists that listen there.
+    const option = options[index].querySelector("label") ?? options[index];
     mouse(option, "mousedown");
     mouse(option, "mouseup");
     option.click();
