@@ -10,5 +10,6 @@ export const MSG = {
   LEARN_PAGE: "LEARN_PAGE",
   LLM_ANSWER: "LLM_ANSWER",
   NEXT_FIELD: "NEXT_FIELD",
+  CHECK_ELIGIBILITY: "CHECK_ELIGIBILITY", // popup -> background (-> content script): can I apply here (visa)?
   PROFILE_FROM_CV: "PROFILE_FROM_CV", // options -> background: profile values read from the stored CV     // popup -> background (-> content script): scroll to the next field to complete     // content script -> background: answer the questions left (background/llm.js)     // popup -> background (-> content script): remember every answer of the page
 };

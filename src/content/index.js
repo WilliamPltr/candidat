@@ -9,6 +9,7 @@ import { detectJobRegionContext } from "./job-context.js";
 import { addMissingBlocks, addMissingLanguages } from "./items.js";
 import { normalizeText } from "../shared/normalize.js";
 import { detectCompany } from "./company.js";
+import { checkEligibility, showBadge } from "./eligibility.js";
 import { startLearning, learnPage as learnAnswers } from "./learn.js";
 import { family, learnable, makeRecord } from "../shared/memory.js";
 import { memoryQuestion } from "./match.js";
@@ -369,6 +370,13 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
 
 export { clearMarks };
 export { frameHints } from "./frames.js";
+
+// Visa check of the job posting (popup opening): verdict for the popup, badge on the page.
+export function eligibility({ profile, jobRegion = null } = {}) {
+  const result = checkEligibility({ profile, doc: document, jobRegion });
+  showBadge(result, document);
+  return result;
+}
 
 // "Champ suivant" (popup): scrolls to the next field left to complete or to check, in page order,
 // and flashes it. No focus and no click: the page must not react.

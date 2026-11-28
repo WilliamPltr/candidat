@@ -40,6 +40,7 @@ src/
     company.js            # page company detection, {company} template substitution
     learn.js              # learns answers from user edits after a fill
     frames.js             # detects ATS forms embedded in an iframe (Greenhouse, Lever, iCIMS)
+    eligibility.js        # visa check of the job posting, badge on the page
     items.js              # repeatable blocks: languages (Oracle), work/education/sites (Workday)
     fill.js               # facade re-exporting applyEntry, typeText, fillFile, waitForDependents
     drivers/              # one driver per widget type, shared contract (see Widget drivers)
@@ -121,6 +122,12 @@ After the 5 s watch finishes, `learn.js` listens for user edits using `isTrusted
 - Answers go through the normal planning and drivers and get the `ai` status. If you leave one as it is and move on to the next step, it becomes a remembered answer.
 
 The same file reads the CV for the options page ("Compléter le profil avec le CV"): the stored PDF goes to Anthropic with the empty profile as a template, and only the empty values of the profile are filled in.
+
+## Visa check
+
+When the popup opens, `src/content/eligibility.js` reads the posting (forms, labels and page chrome left out, so a question like "Will you require sponsorship?" is not taken for the employer's policy). Each sentence gets at most one signal: citizens only, security clearance, no sponsorship, right to work required, or sponsorship offered. The job's region comes from the page's location, or from the region the posting names most.
+
+The verdict uses `answers.workAuthorization<Region>`, `answers.requiresSponsorship<Region>` and `identity.nationality` from the profile. If you can work in that region, "no sponsorship" does not rule you out. If you need a visa there, it does, and an offer of sponsorship makes it a yes. Citizenship requirements are checked against your nationality, and a clearance is always left to check. Nothing in the posting and no known region means no badge.
 
 ## Widget drivers
 

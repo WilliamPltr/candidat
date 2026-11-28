@@ -195,6 +195,14 @@ async function handle(message, sender) {
         clearInterval(keepAlive);
       }
     }
+    if (message.type === MSG.CHECK_ELIGIBILITY) {
+      const profile = await loadProfile();
+      if (!profile) return { ok: true, verdict: null };
+      const tab = await activeTab();
+      const remembered = hostOf(tab.url) ? (await getJobRegions())[hostOf(tab.url)] : null;
+      const result = await callContent("eligibility", { profile, jobRegion: remembered?.manual ? remembered.region : null }, tab.id, 0);
+      return { ok: true, ...(result ?? { verdict: null }) };
+    }
     if (message.type === MSG.NEXT_FIELD) {
       const tabId = await activeTabId();
       return { ok: true, ...(await callContent("nextToCheck", null, tabId, lastFrame.get(tabId) ?? null)) };

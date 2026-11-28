@@ -111,6 +111,20 @@ $("learn-link").addEventListener("click", async (e) => {
     : "Rien de nouveau à retenir : les réponses de cette page viennent déjà de ton profil.";
 });
 
+// Visa check of the posting, as soon as the popup opens (shared with the badge on the page).
+const VISA = { yes: ["c-lime", "Visa : tu peux postuler."], no: ["c-straw", "Visa : cette offre t'exclut."], maybe: ["c-tan", "Visa : à vérifier."] };
+const ZONES = { EU: "UE", UK: "Royaume-Uni", Switzerland: "Suisse", US: "États-Unis", Other: "reste du monde" };
+browser.runtime.sendMessage({ type: MSG.CHECK_ELIGIBILITY }).then((r) => {
+  if (!r?.ok || !r.verdict) return;
+  const [dot, title] = VISA[r.verdict];
+  $("visa-dot").className = `dot ${dot}`;
+  $("visa-title").textContent = title;
+  const why = r.reasons?.[0]?.text;
+  const silent = !why && r.authorized === false ? "Il te faut un visa dans cette zone et l'offre n'en parle pas." : "";
+  $("visa-reason").textContent = [r.region ? `Zone : ${ZONES[r.region]}.` : "", silent, why ? `« ${why.length > 140 ? `${why.slice(0, 140)}…` : why} »` : ""].filter(Boolean).join(" ");
+  $("visa").hidden = false;
+}, () => {});
+
 // Zone of the job, remembered per site. "Automatique" lets the page tell (or a previous step).
 send(MSG.GET_JOB_REGION).then((r) => {
   if (r?.manual) $("job-region").value = r.region;

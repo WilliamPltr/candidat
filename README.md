@@ -38,6 +38,8 @@ Then, in the extension options:
 2. Add your CV (PDF) and, if you have one, a cover letter.
 3. Optionally, add an API key for the LLM step.
 
+Opening the popup on a job posting also checks it for visa wording ("we are unable to offer sponsorship", "must have the right to work in the UK", "U.S. citizens only", security clearance) and compares it with the work authorization in your profile for the job's country. The verdict shows in the popup and as a small badge on the page: green if you can apply, red if the posting rules you out, orange if it is worth a closer look.
+
 Open an application form, click the extension icon, then **Remplir**. Fields go green (filled), orange (to check), purple (filled by the LLM) or red (required and still empty). **Champ suivant** scrolls to the next one that needs you.
 
 ## Commands

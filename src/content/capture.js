@@ -2,7 +2,7 @@
 // Goal: keep the form structure (labels, names, options, shadow DOM), drop everything personal or heavy:
 // scripts, styles, typed values, hidden tokens, our own highlights.
 
-const DROP = "script, noscript, style, link[rel='stylesheet'], link[rel='preload'], iframe, #candidat-marks-host";
+const DROP = "script, noscript, style, link[rel='stylesheet'], link[rel='preload'], iframe, #candidat-marks-host, #candidat-eligibility-host";
 
 // Copies the open shadow roots of `original` into `clone` as <template shadowrootmode="open">,
 // so the snapshot keeps the structure that outerHTML alone would lose.
