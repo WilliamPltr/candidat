@@ -14,3 +14,10 @@
   .stage { grid-template-columns: 1fr; padding: 16px; }
   .field { grid-template-columns: 1fr; gap: 2px; }
 }
+
+.memory-list { max-height: 320px; }
+.memory-list > div { align-items: flex-start; border-bottom: 1px solid var(--platinum-mid); }
+.memory-list .q { flex: 1; min-width: 0; }
+.memory-list .q b { display: block; overflow-wrap: anywhere; }
+.memory-list .a { display: block; overflow-wrap: anywhere; white-space: pre-wrap; }
+.memory-list .btn { flex: none; min-width: 0; padding: 0 8px; }

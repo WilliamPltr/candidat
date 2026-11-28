@@ -2,6 +2,7 @@
 import { MSG } from "../shared/messages.js";
 import { STORAGE_KEYS, normalizeProfile } from "../shared/profile-schema.js";
 import { fromExtensionPage } from "../shared/sender.js";
+import { MEMORY_KEY, normalizeMemory, mergeRecords } from "../shared/memory.js";
 
 const CONTENT_ENTRY = "src/content/index.js";
 
@@ -53,6 +54,22 @@ async function loadProfile() {
   return stored[STORAGE_KEYS.profile] ? normalizeProfile(stored[STORAGE_KEYS.profile]) : null;
 }
 
+// Answer memory (shared/memory.js). Writes are queued: answers of one page arrive in bursts.
+async function loadMemory() {
+  return normalizeMemory((await browser.storage.local.get(MEMORY_KEY))[MEMORY_KEY]);
+}
+let memoryWrites = Promise.resolve();
+function learn(records) {
+  const run = memoryWrites.then(async () => {
+    const memory = await loadMemory();
+    const changed = mergeRecords(memory, Array.isArray(records) ? records.slice(0, 200) : []);
+    if (changed) await browser.storage.local.set({ [MEMORY_KEY]: memory });
+    return changed;
+  });
+  memoryWrites = run.catch(() => {});
+  return run;
+}
+
 function safeName(text) {
   return String(text).toLowerCase().replace(/[^a-z0-9.-]+/g, "-").replace(/^-+|-+$/g, "");
 }
@@ -89,13 +106,14 @@ async function handle(message, sender) {
       const regions = await getJobRegions();
       const remembered = host ? regions[host] : null;
       const documents = (await browser.storage.local.get(STORAGE_KEYS.documents))[STORAGE_KEYS.documents] ?? null;
+      const memory = Object.values((await loadMemory()).records);
       // An event page is stopped after 30 seconds without an extension call; a long fill must not be.
       const keepAlive = setInterval(() => browser.runtime.getPlatformInfo(), 10_000);
       let report;
       try {
         report = await callContent("fillPage", { profile, overwrite: false,
           jobRegion: remembered?.manual ? remembered.region : null,
-          fallbackJobRegion: remembered?.manual ? null : remembered?.region ?? null, documents }, namedTab, namedFrame);
+          fallbackJobRegion: remembered?.manual ? null : remembered?.region ?? null, documents, memory }, namedTab, namedFrame);
       } finally {
         clearInterval(keepAlive);
       }
@@ -120,6 +138,9 @@ async function handle(message, sender) {
       return { ok: true };
     }
     if (message.type === MSG.SAVE_FIXTURE) return { ok: true, ...(await saveFixture()) };
+    // From a page the extension filled (content/learn.js): any sender of this extension may teach it.
+    if (message.type === MSG.MEMORY_LEARN) return { ok: true, saved: await learn(message.records) };
+    if (message.type === MSG.LEARN_PAGE) return { ok: true, ...(await callContent("learnPage", null, namedTab, namedFrame)) };
     if (message.type === MSG.CLEAR_MARKS) {
       await callContent("clearMarks");
       return { ok: true };

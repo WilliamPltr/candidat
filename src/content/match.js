@@ -1,7 +1,8 @@
 // Matching pipeline, phase 2 (no cache, no LLM yet):
 //   autocomplete attribute -> input type -> label rules -> unknown.
 // Produces one plan entry per field: what to write, and with which status.
-import { coreName } from "./company.js";
+import { coreName, templateQuestion, renderAnswer } from "./company.js";
+import { lookup as memoryLookup } from "../shared/memory.js";
 import { normalizeText } from "../shared/normalize.js";
 import { getByKey, isMissing } from "../shared/profile-path.js";
 import { matchAutocomplete, matchRule } from "./rules.js";
@@ -842,6 +843,10 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
       status: field.catalogSelected && field.currentValue ? "skip" : "review",
       note: field.catalogSelected && field.currentValue ? "catalog-selection-present" : "catalog-selection-required" };
   }
+  // An answer from memory never replaces what the page holds.
+  if (field.currentValue && resolved?.source === "memory") {
+    return { field, profileKey: null, source: "memory", status: "skip", note: "already-filled", value: null, optionIndex: -1 };
+  }
   if (field.currentValue && !overwrite) {
     const fresh = planOne(field, profile, true, jobRegion, resolved, documents);
     if (fresh.profileKey === "identity.phone" && isMissing(fresh.phoneCountryCode)
@@ -877,7 +882,11 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
   entry.source = resolved.source;
   if (resolved.key === "identity.phone") entry.phoneCountryCode = getByKey(profile, "identity.phoneCountryCode");
 
-  const read = readValue(profile, resolved.key, jobRegion, field);
+  const read = resolved.memory ? memoryRead(resolved.memory) : readValue(profile, resolved.key, jobRegion, field);
+  if (resolved.memory) {
+    entry.memoryId = resolved.memory.record.id;
+    entry.memoryHow = resolved.memory.how;
+  }
   if (resolved.part) read.value = fieldPart(read.value, resolved.part);
   const raw = read.value;
   if (isMissing(raw)) {
@@ -1040,15 +1049,64 @@ function fitLength(value, key, maxLength, callingCode) {
   return value;
 }
 
+// What a remembered answer gives for this page: its value with the company of the page, yes/no
+// as booleans so the usual Yes/Oui/No/Non forms are tried. Anything but the very same question,
+// and every essay, is shown "to check".
+function memoryRead({ record, how }) {
+  const render = (v) => renderAnswer(v, pageCompany);
+  let value = Array.isArray(record.value) ? record.value.map(render).filter((v) => v !== null) : render(record.value);
+  if (Array.isArray(value) && !value.length) value = null;
+  if (typeof value === "string" && /^(yes|oui)$/i.test(value.trim())) value = true;
+  else if (typeof value === "string" && /^(no|non)$/i.test(value.trim())) value = false;
+  const inferred = how !== "exact" || record.family === "long" || record.override === true;
+  return { value, inferred, note: record.override ? "memory-correction" : how === "exact" ? "memory" : "memory-similar" };
+}
+
+// The rule key of a field, or null: what the profile answers (the memory keeps the rest).
+export function ruleKeyFor(field) {
+  return field.kind === "file" ? null : resolveKey(field)?.key ?? null;
+}
+
+// The memory key of a field's question: its normalized label, with the page's company as {company}.
+export function memoryQuestion(field, company = pageCompany) {
+  const label = normalizeText(field.label);
+  return label ? templateQuestion(label, company) : null;
+}
+
+// Rules first; the memory answers what they leave, and a correction made on this site wins.
+function withMemory(field, resolved) {
+  if (!pageMemory?.records?.length || field.kind === "file") return resolved;
+  const question = memoryQuestion(field);
+  if (resolved) {
+    const fix = memoryLookup(pageMemory.records, field, question, { host: pageMemory.host, onlyOverrides: true });
+    return fix ? { key: "memory", source: "memory", memory: fix } : resolved;
+  }
+  const hit = memoryLookup(pageMemory.records, field, question, { host: pageMemory.host });
+  return hit ? { key: "memory", source: "memory", memory: hit } : null;
+}
+
+// A remembered answer that matches none of the options is not written as a guess.
+function settleMemory(entry) {
+  if (entry.source !== "memory" || entry.status === "skip") return entry;
+  if (entry.note === "no-matching-option" || entry.value === null && entry.optionIndex < 0 && !entry.optionIndexes?.length && !entry.search && !entry.choice && !entry.check) {
+    return { ...entry, status: "unknown", note: "memory-no-option", value: null, optionIndex: -1, optionIndexes: [], search: null, choice: null, searchStatus: null };
+  }
+  if (!entry.note || entry.note === "from-job-location") entry.note = entry.memoryHow === "exact" ? "memory" : "memory-similar";
+  return entry;
+}
+
 // `documents`: stored files by kind ({ cv: { name, type, data }, coverLetter: ... }), may be absent.
 // Title of the job the page is about (headings), set by planFill for the rules that need it.
 let jobTitle = "";
 // Company the page hires for ({ name, variants }, content/company.js), set by planFill.
 let pageCompany = null;
+// Remembered answers ({ records, host }), set by planFill.
+let pageMemory = null;
 
-export function planFill(fields, profile, { overwrite = false, jobRegion = null, documents = null, title = "", company = null } = {}) {
+export function planFill(fields, profile, { overwrite = false, jobRegion = null, documents = null, title = "", company = null, memory = null } = {}) {
   jobTitle = title;
   pageCompany = company;
+  pageMemory = memory;
   // Repetitions count as instances for education and experience: the second "University/School"
   // of the page belongs to the second block even when its label has no number. Fields already
   // filled count too, so the numbering follows the page.
@@ -1102,6 +1160,6 @@ export function planFill(fields, profile, { overwrite = false, jobRegion = null,
       }
       resolved = { ...resolved, key: entryKey(profile, resolved.key, n) };
     }
-    return planOne(field, profile, overwrite, jobRegion, resolved, documents);
+    return settleMemory(planOne(field, profile, overwrite, jobRegion, withMemory(field, resolved), documents));
   });
 }

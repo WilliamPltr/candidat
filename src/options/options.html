@@ -49,6 +49,22 @@
         </div>
       </section>
 
+      <section class="win" aria-labelledby="memory-title">
+        <div class="titlebar" aria-hidden="true"><span class="box"></span><span class="spacer"></span><span class="title" id="memory-title">Mémoire des réponses</span><span class="box"></span></div>
+        <div class="win-body">
+          <p class="small">Les réponses que tu donnes aux questions hors profil, retenues pour les formulaires suivants. Une correction ne vaut que pour son site.</p>
+          <div class="field stack"><label for="memory-search">Chercher</label><input class="input" id="memory-search" type="search" spellcheck="false"></div>
+          <div class="list memory-list" id="memory-list" role="list"></div>
+          <div class="actions">
+            <span class="small" id="memory-status" role="status" aria-live="polite"></span>
+            <input type="file" id="memory-import-file" accept="application/json,.json" hidden>
+            <button type="button" class="btn" id="memory-import">Importer</button>
+            <button type="button" class="btn" id="memory-export">Exporter</button>
+            <button type="button" class="btn" id="memory-clear">Tout effacer</button>
+          </div>
+        </div>
+      </section>
+
       <section class="win" aria-labelledby="dev-title">
         <div class="titlebar" aria-hidden="true"><span class="box"></span><span class="spacer"></span><span class="title" id="dev-title">Pilotage de développement</span><span class="box"></span></div>
         <div class="win-body">

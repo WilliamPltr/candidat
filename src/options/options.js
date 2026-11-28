@@ -2,6 +2,7 @@ import {
   TABS, PROVIDERS, STORAGE_KEYS, emptyItem, emptyProfile, normalizeProfile, normalizeSettings,
 } from "../shared/profile-schema.js";
 import { MSG } from "../shared/messages.js";
+import { MEMORY_KEY, normalizeMemory } from "../shared/memory.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -317,6 +318,88 @@ async function devLoop() {
 if (browser.runtime.getURL("").startsWith("moz-extension://")) devLoop();
 
 // --- Wiring ---
+
+// --- Answer memory (shared/memory.js) ---
+
+const HOW = { choice: "choix", multi: "cases", text: "texte", long: "texte long", date: "date" };
+let memory = normalizeMemory(null);
+let clearArmed = false;
+
+async function loadMemoryView() {
+  memory = normalizeMemory((await browser.storage.local.get(MEMORY_KEY))[MEMORY_KEY]);
+  renderMemory();
+}
+
+async function saveMemory(message) {
+  await browser.storage.local.set({ [MEMORY_KEY]: memory });
+  renderMemory();
+  if (message) say("memory-status", message);
+}
+
+function renderMemory() {
+  const term = $("memory-search").value.trim().toLowerCase();
+  const records = Object.values(memory.records)
+    .filter((r) => !term || `${r.label} ${[].concat(r.value).join(" ")} ${r.host ?? ""}`.toLowerCase().includes(term))
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  const rows = records.map((r) => el("div", { role: "listitem" },
+    el("span", { class: "q" },
+      el("b", {}, r.label || r.q),
+      el("span", { class: "a" }, [].concat(r.value).join(", ")),
+      el("span", { class: "small" }, [HOW[r.family] ?? r.family, r.override ? `correction pour ${r.host}` : null,
+        r.company ? `appris chez ${r.company}` : null, `utilisée ${r.uses ?? 0} fois`].filter(Boolean).join(" · "))),
+    el("button", { type: "button", class: "btn", "aria-label": `Oublier : ${r.label || r.q}`, onclick: () => {
+      delete memory.records[r.id];
+      saveMemory("Réponse oubliée.");
+    } }, "Oublier")));
+  $("memory-list").replaceChildren(...(rows.length ? rows : [el("div", {}, el("span", { class: "small" },
+    term ? "Aucune réponse ne correspond." : "Rien encore : les réponses que tu tapes après « Remplir » apparaîtront ici."))]));
+  const total = Object.keys(memory.records).length;
+  if (!$("memory-status").textContent || /réponses? en mémoire/.test($("memory-status").textContent)) {
+    say("memory-status", `${total} réponse${total > 1 ? "s" : ""} en mémoire.`);
+  }
+}
+
+$("memory-search").addEventListener("input", renderMemory);
+$("memory-export").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(memory, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = el("a", { href: url, download: "candidat-memoire.json" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+$("memory-import").addEventListener("click", () => $("memory-import-file").click());
+$("memory-import-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const incoming = normalizeMemory(JSON.parse(await file.text()));
+    const n = Object.keys(incoming.records).length;
+    Object.assign(memory.records, incoming.records);
+    await saveMemory(`${n} réponse${n > 1 ? "s" : ""} importée${n > 1 ? "s" : ""}.`);
+  } catch {
+    say("memory-status", "Fichier illisible : un export de la mémoire est attendu.");
+  }
+});
+// Two clicks: the first one arms, the second one (within 4 s) erases.
+$("memory-clear").addEventListener("click", async () => {
+  if (!clearArmed) {
+    clearArmed = true;
+    $("memory-clear").textContent = "Confirmer l'effacement";
+    setTimeout(() => { clearArmed = false; $("memory-clear").textContent = "Tout effacer"; }, 4000);
+    return;
+  }
+  clearArmed = false;
+  $("memory-clear").textContent = "Tout effacer";
+  memory = normalizeMemory(null);
+  await saveMemory("Mémoire effacée.");
+});
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes[MEMORY_KEY]) loadMemoryView();
+});
+loadMemoryView();
 
 $("save-btn").addEventListener("click", saveProfile);
 $("export-btn").addEventListener("click", exportProfile);

@@ -34,9 +34,11 @@ function showReport(report) {
   const zone = report.jobRegion
     ? ` Zone du poste : ${REGION_LABELS[report.jobRegion]}${report.jobRegionManual ? "" : " (détectée)"}.`
     : " Zone du poste inconnue : choisis-la pour les questions de visa.";
+  const remembered = report.memory ? ` ${report.memory} réponse${report.memory > 1 ? "s" : ""} reprise${report.memory > 1 ? "s" : ""} de la mémoire.` : "";
+  const company = report.company ? ` Entreprise : ${report.company}.` : "";
   const ignored = report.ignored ? ` ${report.ignored} facultatif${report.ignored > 1 ? "s" : ""} ignoré${report.ignored > 1 ? "s" : ""}.` : "";
   const blocking = report.unknown ? ` ${report.unknown} obligatoire${report.unknown > 1 ? "s" : ""} à compléter.` : "";
-  $("step").textContent = report.total ? `${report.total} champs analysés.${blocking}${blocks}${items}${replaced}${kept}${ignored}${zone}` : `Aucun champ à remplir sur cette page.${kept}${ignored}`;
+  $("step").textContent = report.total ? `${report.total} champs analysés.${blocking}${remembered}${blocks}${items}${replaced}${kept}${ignored}${company}${zone}` : `Aucun champ à remplir sur cette page.${kept}${ignored}`;
 }
 
 async function send(type, extra = {}) {
@@ -70,6 +72,16 @@ $("save-link").addEventListener("click", async (e) => {
   $("step").textContent = "Enregistrement de la page...";
   const response = await send(MSG.SAVE_FIXTURE);
   if (response) $("step").textContent = `Page enregistrée dans fixtures/ (${response.filename}, ${response.kilobytes} Ko).`;
+});
+
+$("learn-link").addEventListener("click", async (e) => {
+  e.preventDefault();
+  $("step").textContent = "Mémorisation des réponses...";
+  const response = await send(MSG.LEARN_PAGE);
+  if (!response) return;
+  $("step").textContent = response.seen
+    ? `${response.seen} réponse${response.seen > 1 ? "s" : ""} mémorisée${response.seen > 1 ? "s" : ""}. Elles seront proposées sur les prochains formulaires.`
+    : "Rien de nouveau à retenir : les réponses de cette page viennent déjà de ton profil.";
 });
 
 // Zone of the job, remembered per site. "Automatique" lets the page tell (or a previous step).

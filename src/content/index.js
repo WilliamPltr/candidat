@@ -9,6 +9,7 @@ import { detectJobRegionContext } from "./job-context.js";
 import { addMissingBlocks, addMissingLanguages } from "./items.js";
 import { normalizeText } from "../shared/normalize.js";
 import { detectCompany } from "./company.js";
+import { startLearning, learnPage as learnAnswers } from "./learn.js";
 
 // Summary of the last fill (labels and statuses, no values), embedded in page snapshots
 // so the analysis of a saved fixture knows what actually happened in Firefox.
@@ -95,7 +96,7 @@ function pendingDependents(plan, from) {
 // Some pages reload a list after a later field changes (postcode -> state list) or answer an AJAX
 // call late (2 s and more) and lose our value. For a few seconds after the fill, watch what we wrote;
 // when a value is lost and its options are stable again, write it once more with the fresh options.
-async function refillLost(applied, profile, jobRegion, documents, { watchMs = 5000, pollMs = 300, title = "", company = null } = {}) {
+async function refillLost(applied, profile, jobRegion, documents, { watchMs = 5000, pollMs = 300, title = "", company = null, memory = null } = {}) {
   const refilled = [];
   const done = new Set();
   const deadline = Date.now() + watchMs;
@@ -109,7 +110,7 @@ async function refillLost(applied, profile, jobRegion, documents, { watchMs = 50
       && (a.entry.field.kind !== "select" || [...a.entry.field.element.options].some((o) => o.value !== "")));
     previous = signatures;
     if (!ready.length) continue;
-    const fresh = planFill(extractFields(document), profile, { overwrite: true, jobRegion, documents, title, company });
+    const fresh = planFill(extractFields(document), profile, { overwrite: true, jobRegion, documents, title, company, memory });
     for (const a of ready) {
       done.add(a);
       const { entry } = a;
@@ -128,7 +129,7 @@ async function refillLost(applied, profile, jobRegion, documents, { watchMs = 50
 const visibleFieldCount = () => extractFields(document).length;
 
 // `jobRegion`: zone chosen in the popup or remembered for this site; detected on the page otherwise.
-export async function fillPage({ profile, overwrite = false, jobRegion: chosenRegion = null, fallbackJobRegion = null, documents = null }) {
+export async function fillPage({ profile, overwrite = false, jobRegion: chosenRegion = null, fallbackJobRegion = null, documents = null, memory: memoryRecords = null }) {
   clearMarks();
   // ignored: optional fields we cannot fill. They are left alone, unmarked and out of the counts.
   const report = { ats: "generic", total: 0, filled: 0, ai: 0, review: 0, unknown: 0, skipped: 0, ignored: 0, replaced: 0 };
@@ -150,7 +151,8 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
   const title = [document.title, ...[...document.querySelectorAll("h1, h2")].map((h) => h.textContent)].join(" ");
   const company = detectCompany(document, location.href);
   report.company = company?.name ?? null;
-  const replan = () => planFill(extractFields(document), profile, { overwrite, jobRegion, documents, title, company })
+  const memory = memoryRecords?.length ? { records: memoryRecords, host: location.host } : null;
+  const replan = () => planFill(extractFields(document), profile, { overwrite, jobRegion, documents, title, company, memory })
     .filter((e) => !elementsOf(e.field).some((el) => handled.has(el)));
 
   let plan = replan();
@@ -280,7 +282,7 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
   traceRun("fill done");
 
   // Keep watching in the background: the popup gets the report now, late page resets are repaired.
-  guard = refillLost(applied, profile, jobRegion, documents, { title, company }).then((refilled) => {
+  guard = refillLost(applied, profile, jobRegion, documents, { title, company, memory }).then((refilled) => {
     for (const { before, after } of refilled) {
       if (before.status !== after.status) {
         report[before.status]--;
@@ -291,11 +293,19 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
     }
     lastRun = { at: new Date().toISOString(), report, fields: seen.filter((e) => e.status !== "replaced").map(summarize) };
     if (refilled.length) traceRun("fill repaired");
+    // From now on, what the candidate types or picks by hand is remembered (content/learn.js).
+    startLearning({ entries: seen, company, host: location.host });
   });
+  report.memory = seen.filter((e) => e.source === "memory" && e.written).length;
   return report;
 }
 
 export { clearMarks };
+
+// "Retenir cette page" (popup): every answer of the page the rules do not cover.
+export function learnPage() {
+  return learnAnswers({ company: detectCompany(document, location.href), host: location.host });
+}
 export function capturePage() {
   return captureSnapshot(lastRun);
 }
