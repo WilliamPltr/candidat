@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Candidat",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Pre-fills job application forms from your profile and stops before you submit.",
   "browser_specific_settings": {
     "gecko": {
