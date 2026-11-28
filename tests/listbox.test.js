@@ -29,3 +29,23 @@ test("div combobox (Crédit Agricole civility): found, labelled, and set from th
   assert.equal(await applyEntry(civility), true);
   assert.equal(win.document.querySelector(".summary").textContent, "Monsieur");
 });
+
+test("div combobox: a list the page only hides once closed is not waited on as a sub-list", async () => {
+  const win = loadPage("custom-select.html");
+  const [civility] = planFill(extractFields(win.document), { identity: { title: "Ms." } });
+  const start = Date.now();
+  assert.equal(await applyEntry(civility), true);
+  assert.equal(win.document.querySelector(".summary").textContent, "Madame");
+  assert.ok(Date.now() - start < 1500, `took ${Date.now() - start} ms`);
+});
+
+test("div combobox: clicked before the page reacts, the hidden list is still chosen in", async () => {
+  const win = loadPage("custom-select.html");
+  // The page has not bound its opener yet: clicks on it go nowhere.
+  win.document.addEventListener("click", (e) => { if (e.target.closest?.(".summary")) e.stopPropagation(); }, true);
+  const [civility] = planFill(extractFields(win.document), { identity: { title: "Mr." } });
+  const start = Date.now();
+  assert.equal(await applyEntry(civility), true);
+  assert.equal(win.document.querySelector(".summary").textContent, "Monsieur");
+  assert.ok(Date.now() - start < 1500, `took ${Date.now() - start} ms`);
+});
