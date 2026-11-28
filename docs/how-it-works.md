@@ -57,7 +57,7 @@ src/
     profile-path.js       # dotted-key reader ("education[0].school", "languages[*].language")
     phone.js              # phone number normalization and comparison with country code
     messages.js           # message names between popup, options, background and content
-    retro.css             # UI tokens and components
+    candidat.css          # maps the UI onto the wp.css kit (assets/wp/)
 scripts/
   analyze-fixtures.js     # npm run analyze: missing profile data and unmatched fields per fixture
   watch.js, bidi.js       # live WebDriver BiDi diagnostic tools

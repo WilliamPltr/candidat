@@ -1,14 +1,34 @@
-/* Firefox rounds the popup panel's corners. The window fills the panel edge to edge
-   (no outer border, no offset shadow, opaque platinum background) so nothing shows through. */
-body.popup { width: 320px; margin: 0; padding: 0; background: var(--platinum); }
-.popup .win { border: 0; box-shadow: none; }
-.gap { margin-top: 10px; }
-.popup p { margin: 6px 0 0; }
-.popup a { color: var(--blueberry); }
-/* Keep the title bar clear of the panel's rounded corners. */
-.popup .titlebar { margin: 8px 10px 0; }
-.popup .win-body { padding: 12px 14px 14px; }
-.links { display: flex; justify-content: space-between; }
-.hint { color: var(--ink); }
-.region { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; margin-top: 8px; }
-.region .input { height: 20px; }
+/* Popup: compact scale (rem = 14 px) of the wp.css kit. Firefox rounds the panel's corners,
+   so the page fills it edge to edge with an opaque background. */
+html { font-size: 14px; }
+body.popup { width: 340px; margin: 0; background: var(--bg); }
+.popup p { margin: 0; }
+
+.popup-head { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-2w) var(--sp-2w) var(--sp-3v); border-bottom: 1px solid var(--border); }
+.popup .brand__mark { width: 2rem; height: 2rem; font-size: 1rem; }
+.popup .brand__name { font-size: 1.125rem; }
+.popup-head .btn--icon { width: 2.25rem; padding: .375rem; box-shadow: none; }
+
+.popup-body { padding: var(--sp-2w); display: grid; gap: var(--sp-3v); }
+.ats { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-1w); color: var(--text-title); font-weight: 500; }
+.step { color: var(--text); font-size: .875rem; }
+
+.region { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--sp-2w); }
+.region label { color: var(--text-title); font-size: .875rem; }
+.region .input { min-height: 2.25rem; padding-block: .25rem; font-size: .875rem; }
+
+.visa { display: flex; align-items: flex-start; font-size: .875rem; background: var(--bg-contrast); padding: var(--sp-1w) var(--sp-3v); }
+.visa .dot { margin-top: .375rem; }
+.visa b { color: var(--text-title); }
+
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-v) var(--sp-2w); font-size: .875rem; }
+.legend b { color: var(--text-title); margin-left: var(--sp-v); font-variant-numeric: tabular-nums; }
+
+.popup-actions { display: grid; gap: var(--sp-1w); margin-top: var(--sp-1w); }
+.btn--block { width: 100%; justify-content: center; min-height: 2.75rem; font-size: 1rem; }
+.popup-actions__row { display: flex; gap: var(--sp-1w); }
+.popup-actions__row .btn { flex: 1; justify-content: center; }
+
+.note { font-size: .875rem; border-left: 4px solid var(--warning); background: var(--warning-bg); color: var(--text-title); padding: var(--sp-1w) var(--sp-3v); }
+
+.popup-foot { display: flex; justify-content: space-between; gap: var(--sp-2w); padding: var(--sp-3v) var(--sp-2w); border-top: 1px solid var(--border); background: var(--bg-alt); font-size: .875rem; }

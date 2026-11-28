@@ -124,10 +124,10 @@ export function checkEligibility({ profile, doc = document, jobRegion = null }) 
   return { verdict, region, authorized, reasons: reasons.slice(0, 4).map(({ kind, text }) => ({ kind, text })) };
 }
 
-// --- Badge on the page (Shadow DOM, docs/design.md colours) ---
+// --- Badge on the page (Shadow DOM, status colours of the wp.css kit) ---
 
 const HOST_ID = "candidat-eligibility-host";
-const LOOK = { yes: ["#7DBA00", "#000", "Visa : OK"], no: ["#E8336D", "#fff", "Visa : non"], maybe: ["#F28C00", "#000", "Visa : à vérifier"] };
+const LOOK = { yes: ["#18753c", "#fff", "Visa : OK"], no: ["#ce0500", "#fff", "Visa : non"], maybe: ["#b34000", "#fff", "Visa : à vérifier"] };
 
 export function showBadge(result, doc = document) {
   doc.getElementById(HOST_ID)?.remove();
@@ -139,10 +139,10 @@ export function showBadge(result, doc = document) {
   host.style.cssText = "all: initial; position: fixed; top: 12px; right: 12px; z-index: 2147483647;";
   const root = host.attachShadow({ mode: "open" });
   const box = doc.createElement("div");
-  box.style.cssText = "font: 12px/1.35 -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; color: #000; background: #DDDDDD;"
-    + " border: 1px solid #000; box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #888, 2px 2px 0 rgba(0,0,0,.35); width: 260px;";
+  box.style.cssText = "font: 13px/1.5 'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; color: #3a3a3a; background: #fff;"
+    + " border: 1px solid #ddd; box-shadow: 0 6px 18px rgba(0,0,18,.16); width: 280px;";
   const bar = doc.createElement("div");
-  bar.style.cssText = `display: flex; align-items: center; gap: 6px; padding: 3px 6px; background: ${background}; color: ${color}; font-weight: 700; border-bottom: 1px solid #000;`;
+  bar.style.cssText = `display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: ${background}; color: ${color}; font-weight: 700;`;
   const label = doc.createElement("span");
   label.textContent = title + (result.region ? ` (${{ EU: "UE", UK: "Royaume-Uni", Switzerland: "Suisse", US: "États-Unis", Other: "autre" }[result.region]})` : "");
   label.style.flex = "1";
@@ -154,7 +154,7 @@ export function showBadge(result, doc = document) {
   close.addEventListener("click", () => host.remove());
   bar.append(label, close);
   const body = doc.createElement("div");
-  body.style.cssText = "padding: 6px 8px; display: grid; gap: 4px;";
+  body.style.cssText = "padding: 8px 10px 10px; display: grid; gap: 6px;";
   const lead = doc.createElement("div");
   lead.textContent = result.authorized === true ? "Ton profil dit que tu peux travailler dans cette zone."
     : result.authorized === false ? "Ton profil dit qu'il te faut un visa dans cette zone."
@@ -163,7 +163,7 @@ export function showBadge(result, doc = document) {
   for (const r of result.reasons.slice(0, 2)) {
     const quote = doc.createElement("div");
     quote.textContent = `« ${r.text} »`;
-    quote.style.cssText = "color: #6B6B6B; font-style: italic;";
+    quote.style.cssText = "color: #666; font-style: italic; border-left: 2px solid #ddd; padding-left: 8px;";
     body.append(quote);
   }
   box.append(bar, body);

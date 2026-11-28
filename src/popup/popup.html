@@ -3,45 +3,60 @@
 <head>
   <meta charset="utf-8">
   <title>Candidat</title>
-  <link rel="stylesheet" href="../shared/retro.css">
+  <link rel="stylesheet" href="../../assets/wp/wp.css">
+  <link rel="stylesheet" href="../shared/candidat.css">
   <link rel="stylesheet" href="popup.css">
 </head>
-<body class="retro popup">
-  <div class="win">
-    <div class="titlebar" aria-hidden="true"><span class="box"></span><span class="spacer"></span><span class="title">Candidat</span><span class="box"></span></div>
-    <div class="win-body">
-      <div>Portail détecté : <b id="ats">aucun</b></div>
-      <div class="small" id="step">Ouvre un formulaire de candidature.</div>
-      <div class="region">
-        <label for="job-region">Zone du poste</label>
-        <select class="input" id="job-region">
-          <option value="">Automatique</option>
-          <option value="EU">Union européenne</option>
-          <option value="UK">Royaume-Uni</option>
-          <option value="Switzerland">Suisse</option>
-          <option value="US">États-Unis</option>
-          <option value="Other">Reste du monde</option>
-        </select>
-      </div>
-      <p class="small visa" id="visa" hidden><i class="dot" id="visa-dot"></i><b id="visa-title"></b> <span id="visa-reason"></span></p>
-      <div class="progress gap" id="progress" role="img" aria-label="Aucun champ analysé"></div>
-      <div class="legend">
-        <span><i class="dot c-lime"></i>Rempli <span id="n-filled">0</span></span>
-        <span><i class="dot c-grape"></i>IA <span id="n-ai">0</span></span>
-        <span><i class="dot c-tan"></i>À vérifier <span id="n-review">0</span></span>
-        <span><i class="dot c-straw"></i>À compléter <span id="n-unknown">0</span></span>
-      </div>
-      <div class="sep"></div>
-      <div class="actions">
-        <button type="button" class="btn" id="clear-btn">Effacer les repères</button>
-        <button type="button" class="btn" id="next-btn" hidden title="Fait défiler la page jusqu'au prochain champ à compléter ou à vérifier">Champ suivant</button>
-        <button type="button" class="btn default" id="fill-btn">Remplir</button>
-      </div>
-      <p class="small hint" id="frame-hint" hidden>Le formulaire est dans un cadre d'un autre site (<b id="frame-origin"></b>). <a href="#" id="frame-grant">Autoriser ce site</a>, puis Remplir.</p>
-      <p class="small hint" id="hint" hidden>Beaucoup de champs non reconnus. Enregistre la page pour que je l'analyse.</p>
-      <p class="small links"><a href="#" id="options-link">Ouvrir les options</a> <a href="#" id="save-link">Enregistrer la page</a> <a href="#" id="learn-link" title="Mémorise les réponses que tu as données sur cette page, pour les prochaines candidatures">Retenir cette page</a></p>
+<body class="popup">
+  <header class="popup-head">
+    <span class="brand"><span class="brand__mark" aria-hidden="true">C</span><span class="brand__name">Candidat</span></span>
+    <a href="#" id="options-link" class="btn btn--icon" title="Ouvrir les options" aria-label="Ouvrir les options">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3.34 17a10 10 0 0 1-.98-2.37 3 3 0 0 0 .02-5.26 10 10 0 0 1 2.5-4.33 3 3 0 0 0 4.54-2.63 10 10 0 0 1 5 0 3 3 0 0 0 4.55 2.63 10 10 0 0 1 2.5 4.33 3 3 0 0 0 .02 5.26 10 10 0 0 1-2.5 4.33 3 3 0 0 0-4.56 2.63 10 10 0 0 1-5 0A3 3 0 0 0 5.84 19a10 10 0 0 1-2.5-2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>
+    </a>
+  </header>
+
+  <main class="popup-body">
+    <p class="ats">Portail détecté <span class="badge badge--accent" id="ats">aucun</span></p>
+    <p class="small step" id="step">Ouvre un formulaire de candidature.</p>
+
+    <div class="region">
+      <label for="job-region">Zone du poste</label>
+      <select class="input" id="job-region">
+        <option value="">Automatique</option>
+        <option value="EU">Union européenne</option>
+        <option value="UK">Royaume-Uni</option>
+        <option value="Switzerland">Suisse</option>
+        <option value="US">États-Unis</option>
+        <option value="Other">Reste du monde</option>
+      </select>
     </div>
-  </div>
+
+    <p class="visa" id="visa" hidden><i class="dot" id="visa-dot"></i><span><b id="visa-title"></b> <span id="visa-reason"></span></span></p>
+
+    <div class="progress" id="progress" role="img" aria-label="Aucun champ analysé"></div>
+    <div class="legend">
+      <span><i class="dot c-lime"></i>Rempli <b id="n-filled">0</b></span>
+      <span><i class="dot c-grape"></i>IA <b id="n-ai">0</b></span>
+      <span><i class="dot c-tan"></i>À vérifier <b id="n-review">0</b></span>
+      <span><i class="dot c-straw"></i>À compléter <b id="n-unknown">0</b></span>
+    </div>
+
+    <div class="popup-actions">
+      <button type="button" class="btn default btn--block" id="fill-btn">Remplir</button>
+      <div class="popup-actions__row">
+        <button type="button" class="btn" id="next-btn" hidden title="Fait défiler la page jusqu'au prochain champ à compléter ou à vérifier">Champ suivant</button>
+        <button type="button" class="btn" id="clear-btn">Effacer les repères</button>
+      </div>
+    </div>
+
+    <p class="note" id="frame-hint" hidden>Le formulaire est dans un cadre d'un autre site (<b id="frame-origin"></b>). <a href="#" id="frame-grant">Autoriser ce site</a>, puis Remplir.</p>
+    <p class="note" id="hint" hidden>Beaucoup de champs non reconnus. Enregistre la page pour que je l'analyse.</p>
+  </main>
+
+  <footer class="popup-foot">
+    <a href="#" id="save-link">Enregistrer la page</a>
+    <a href="#" id="learn-link" title="Mémorise les réponses que tu as données sur cette page, pour les prochaines candidatures">Retenir cette page</a>
+  </footer>
   <script type="module" src="popup.js"></script>
 </body>
 </html>

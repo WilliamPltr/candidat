@@ -63,7 +63,7 @@ Plain JavaScript modules, no framework, no bundler and no runtime dependency. On
 
 - [docs/how-it-works.md](docs/how-it-works.md): the pipeline, the memory, the LLM call, the drivers.
 - [docs/portals.md](docs/portals.md): what I learned about each portal.
-- [docs/design.md](docs/design.md): the look. It borrows from Mac OS 8 and the 1998 iMac colours, with every icon drawn from scratch (`docs/design-preview.html` is the mockup).
+- [docs/design.md](docs/design.md): the look (the wp.css kit: tokens, status colours, rules).
 
 ## Where it stands
 

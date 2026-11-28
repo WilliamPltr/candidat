@@ -1,7 +1,8 @@
 // Field highlights by status. Uses outline only, so the site's layout never changes.
 // The "À vérifier" tag lives in a Shadow DOM host so page styles cannot touch it.
 
-const COLORS = { filled: "#7DBA00", ai: "#7A3FA8", review: "#F28C00", unknown: "#E8336D" };
+// Mirrors the status tokens of src/shared/candidat.css (wp.css kit).
+const COLORS = { filled: "#18753c", ai: "#a558a0", review: "#b34000", unknown: "#ce0500" };
 const HOST_ID = "candidat-marks-host";
 
 const saved = new Map(); // element -> { outline, outlineOffset }
@@ -24,14 +25,14 @@ function getTagLayer() {
   return host.shadowRoot;
 }
 
-// Small label at the top right of the field. White text on strawberry, black on tangerine (docs/design.md).
+// Small label at the top right of the field, white text on the status colour.
 function addTag(el, text, background, color) {
   const rect = el.getBoundingClientRect();
   const tag = document.createElement("span");
   tag.textContent = text;
   tag.style.cssText = [
-    "all: initial", "position: absolute", `background: ${background}`, `color: ${color}`, "border: 1px solid #000",
-    "font: 11px/14px 'Pixelify Sans', Geneva, Verdana, sans-serif", "padding: 0 4px", "pointer-events: none",
+    "all: initial", "position: absolute", `background: ${background}`, `color: ${color}`, "border-radius: 4px",
+    "font: 700 11px/16px 'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif", "padding: 0 6px", "box-shadow: 0 2px 6px rgba(0,0,18,.16)", "pointer-events: none",
     `left: ${Math.max(0, rect.right + window.scrollX - 8 * text.length)}px`, `top: ${Math.max(0, rect.top + window.scrollY - 9)}px`,
   ].join(";");
   getTagLayer().append(tag);
@@ -46,7 +47,7 @@ export function markField(field, status) {
     el.style.outline = `2px ${status === "unknown" ? "dashed" : "solid"} ${color}`;
     el.style.outlineOffset = "1px";
   }
-  if (status === "review") addTag(field.element, "À vérifier", COLORS.review, "#000");
+  if (status === "review") addTag(field.element, "À vérifier", COLORS.review, "#fff");
   if (status === "ai") addTag(field.element, "IA · à vérifier", COLORS.ai, "#fff");
   // Required fields left empty are the ones that block the application: make them stand out.
   if (status === "unknown" && field.required) addTag(field.element, "À compléter", COLORS.unknown, "#fff");
