@@ -3,6 +3,31 @@ import { uploadedFileName } from "./upload-state.js";
 
 const SKIPPED_INPUT_TYPES = new Set(["hidden", "submit", "button", "image", "reset"]);
 const FIELD_SELECTOR = "input, textarea, select";
+
+// Inputs that belong to another vendor's widget on the career page, never to the application:
+// consent managers, support chats, captchas, share buttons, the country search of phone-prefix
+// pickers. Matched by the vendor's own id or class prefix; a generic "gdpr" or "privacy" class is
+// not enough, since the application's own consent box often carries one.
+const VENDOR_MARKERS = {
+  consent: ["onetrust", "ot-sdk", "didomi", "cookiebot", "CybotCookiebot", "axeptio", "tarteaucitron", "usercentrics",
+    "truste", "qc-cmp", "sp_message", "klaro", "cmplz", "cky-consent", "iubenda", "cookie-banner", "cookie-consent", "cookie-notice", "cookie-law"],
+  chat: ["intercom", "drift-widget", "hubspot-messages", "zendesk", "crisp-client", "crisp-chat", "livechat", "freshchat",
+    "tawk", "tidio", "olark", "chat-widget", "chatbot"],
+  captcha: ["recaptcha", "hcaptcha", "cf-turnstile", "captcha"],
+  share: ["sharethis", "addthis", "social-share"],
+  phonePrefix: ["iti__country-list", "iti__dropdown"],
+};
+const PARASITE_CONTAINER = Object.values(VENDOR_MARKERS).flat()
+  .flatMap((m) => [`[id*="${m}" i]`, `[class*="${m}" i]`]).join(", ");
+// Payment fields: an application never asks for them, whatever the rules would read in the label.
+const CARD_LABEL = /\b(credit ?card|card ?number|cvc|cvv|cardholder|card ?holder|numero de carte|carte bancaire|cryptogramme)\b/i;
+
+function isParasite(el) {
+  if (!el || el.nodeType !== 1) return false;
+  if (/^cc-/i.test(el.getAttribute("autocomplete") ?? "")) return true;
+  if (el.classList.contains("iti__search-input")) return true;
+  return Boolean(el.closest(PARASITE_CONTAINER));
+}
 // Rich-text editors (cover letters, open questions): filled like a textarea.
 const EDITABLE_SELECTOR = '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
 export const isEditable = (el) => el.matches?.(EDITABLE_SELECTOR) ?? false;
@@ -602,6 +627,7 @@ export function extractFields(root = document) {
   // a group) go back to where they sit, so the fill runs top to bottom without jumping around.
   const FOLLOWING = 4; // Node.DOCUMENT_POSITION_FOLLOWING
   return described
+    .filter((f) => !isParasite(f.element) && !CARD_LABEL.test(f.label ?? ""))
     .map((f, i) => ({ f, i }))
     .sort((a, b) => {
       const x = a.f.element, y = b.f.element;
