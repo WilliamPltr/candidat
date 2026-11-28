@@ -184,6 +184,10 @@ async function handle(message, sender) {
       if (!profile || !Array.isArray(message.fields)) return { ok: true, answers: [], calls: 0 };
       return { ok: true, ...(await answerFields({ settings, profile, fields: message.fields, job: message.job ?? {}, storage: browser.storage.local })) };
     }
+    if (message.type === MSG.NEXT_FIELD) {
+      const tabId = await activeTabId();
+      return { ok: true, ...(await callContent("nextToCheck", null, tabId, lastFrame.get(tabId) ?? null)) };
+    }
     if (message.type === MSG.LEARN_PAGE) {
       const tabId = named ? namedTab : await activeTabId();
       return { ok: true, ...(await callContent("learnPage", null, tabId, namedFrame ?? lastFrame.get(tabId) ?? null)) };

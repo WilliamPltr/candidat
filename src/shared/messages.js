@@ -8,5 +8,6 @@ export const MSG = {
   SAVE_FIXTURE: "SAVE_FIXTURE", // popup -> background (-> content script), downloads a sanitized snapshot
   MEMORY_LEARN: "MEMORY_LEARN", // content script -> background: answers to remember (shared/memory.js)
   LEARN_PAGE: "LEARN_PAGE",
-  LLM_ANSWER: "LLM_ANSWER",     // content script -> background: answer the questions left (background/llm.js)     // popup -> background (-> content script): remember every answer of the page
+  LLM_ANSWER: "LLM_ANSWER",
+  NEXT_FIELD: "NEXT_FIELD",     // popup -> background (-> content script): scroll to the next field to complete     // content script -> background: answer the questions left (background/llm.js)     // popup -> background (-> content script): remember every answer of the page
 };

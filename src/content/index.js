@@ -344,7 +344,8 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
   } catch (err) {
     console.warn("Candidat: adding languages stopped", err);
   }
-  lastRun = { at: new Date().toISOString(), report, fields: seen.filter((e) => e.status !== "replaced").map(summarize) };
+  lastRun = { at: new Date().toISOString(), report, fields: seen.filter((e) => e.status !== "replaced").map(summarize), entries: seen };
+  cursor = -1;
   traceRun("fill done");
 
   // Keep watching in the background: the popup gets the report now, late page resets are repaired.
@@ -357,7 +358,7 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
       markField(after.field, after.status);
       seen[seen.indexOf(before)] = after;
     }
-    lastRun = { at: new Date().toISOString(), report, fields: seen.filter((e) => e.status !== "replaced").map(summarize) };
+    lastRun = { at: new Date().toISOString(), report, fields: seen.filter((e) => e.status !== "replaced").map(summarize), entries: seen };
     if (refilled.length) traceRun("fill repaired");
     // From now on, what the candidate types or picks by hand is remembered (content/learn.js).
     startLearning({ entries: seen, company, host: location.host });
@@ -369,6 +370,25 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
 export { clearMarks };
 export { frameHints } from "./frames.js";
 
+// "Champ suivant" (popup): scrolls to the next field left to complete or to check, in page order,
+// and flashes it. No focus and no click: the page must not react.
+let cursor = -1;
+export function nextToCheck() {
+  const order = { unknown: 0, review: 1, ai: 2 };
+  const left = (lastRun?.entries ?? []).filter((e) => e.status in order && e.field.element?.isConnected && isVisible(e.field.element));
+  if (!left.length) return { left: 0 };
+  // Fields to complete first, then those to check.
+  const sorted = [...left.filter((e) => e.status === "unknown"), ...left.filter((e) => e.status !== "unknown")];
+  cursor = (cursor + 1) % sorted.length;
+  const entry = sorted[cursor];
+  const el = entry.field.element;
+  el.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  const before = el.style.boxShadow;
+  el.style.boxShadow = "0 0 0 4px #1C9BB5";
+  setTimeout(() => { el.style.boxShadow = before; }, 1200);
+  return { left: sorted.length, position: cursor + 1, label: String(entry.field.label ?? "").slice(0, 80), status: entry.status };
+}
+
 // Fields this frame holds: the background fills the frame with the most (forms embedded in a frame).
 export function countFields() {
   return extractFields(document).filter((f) => f.kind !== "file" && isVisible(f.element)).length;
@@ -379,5 +399,7 @@ export function learnPage() {
   return learnAnswers({ company: detectCompany(document, location.href), host: location.host });
 }
 export function capturePage() {
-  return captureSnapshot(lastRun);
+  // The plan entries hold page elements: only the summary goes into the snapshot.
+  const { entries, ...summary } = lastRun ?? {};
+  return captureSnapshot(lastRun ? summary : null);
 }

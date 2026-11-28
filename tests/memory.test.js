@@ -103,3 +103,16 @@ test('a fill writes remembered answers and counts them', async () => {
   assert.equal(report.memory, 2);
   assert.equal(report.filled, 2);
 });
+
+test('"Champ suivant" goes through the fields left, those to complete first; a snapshot still serializes', async () => {
+  loadHtml(`<form><label for="a">Which office is your top choice?</label><input id="a" required>
+    <label for="b">Preferred team for this role</label><select id="b" required><option></option><option>ECM</option></select></form>`);
+  const { fillPage, guardDone, nextToCheck, capturePage } = await import('../src/content/index.js');
+  await fillPage({ profile: {}, memory: [] });
+  await guardDone();
+  const first = nextToCheck();
+  const second = nextToCheck();
+  assert.equal(first.left, 2);
+  assert.deepEqual([first.position, second.position, nextToCheck().position], [1, 2, 1]);
+  assert.ok(capturePage().html.includes('candidat-fill-report'));
+});

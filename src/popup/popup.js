@@ -11,6 +11,7 @@ const ERRORS = {
 let frameOrigin = null;
 function showReport(report) {
   frameOrigin = report.frameNeedsAccess ?? null;
+  $("next-btn").hidden = !(report.unknown + report.review + report.ai);
   $("frame-hint").hidden = !frameOrigin;
   if (frameOrigin) $("frame-origin").textContent = new URL(frameOrigin).hostname;
   $("ats").textContent = ATS_LABELS[report.ats] ?? report.ats;
@@ -80,6 +81,15 @@ $("save-link").addEventListener("click", async (e) => {
   $("step").textContent = "Enregistrement de la page...";
   const response = await send(MSG.SAVE_FIXTURE);
   if (response) $("step").textContent = `Page enregistrée dans fixtures/ (${response.filename}, ${response.kilobytes} Ko).`;
+});
+
+const STATUS_WORDS = { unknown: "à compléter", review: "à vérifier", ai: "rempli par l'IA, à vérifier" };
+$("next-btn").addEventListener("click", async () => {
+  const response = await send(MSG.NEXT_FIELD);
+  if (!response) return;
+  $("step").textContent = response.left
+    ? `${response.position}/${response.left} : « ${response.label} » (${STATUS_WORDS[response.status]}).`
+    : "Plus rien à compléter ni à vérifier.";
 });
 
 // Access to the site of an embedded form: asked for that site only, from the user's click.
