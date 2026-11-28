@@ -2,9 +2,9 @@
 // nor the answer memory could answer. Runs in the background script only; answers are cached so a
 // question already answered never triggers a second call.
 //
-// Plain fetch on purpose: the extension ships no runtime dependency and no bundler (CLAUDE.md),
+// Plain fetch on purpose: the extension ships no runtime dependency and no bundler,
 // so the Anthropic SDK cannot be loaded here. Request shapes: Anthropic Messages API, Mistral chat
-// completions (ARCHITECTURE.md, "Appel LLM").
+// completions (docs/how-it-works.md, "LLM call").
 import { PROVIDERS } from "../shared/profile-schema.js";
 
 export const LLM_CACHE_KEY = "llmCache";

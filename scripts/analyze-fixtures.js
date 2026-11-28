@@ -8,7 +8,7 @@ import { normalizeProfile } from "../src/shared/profile-schema.js";
 const root = new URL("../", import.meta.url);
 const profilePath = new URL("profile.json", root);
 const profile = normalizeProfile(JSON.parse(readFileSync(
-  existsSync(profilePath) ? profilePath : new URL("context/profile.example.json", root), "utf8")));
+  existsSync(profilePath) ? profilePath : new URL("profile.example.json", root), "utf8")));
 
 const args = process.argv.slice(2);
 const files = args.length ? args : readdirSync(new URL("fixtures/", root))

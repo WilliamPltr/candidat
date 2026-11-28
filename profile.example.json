@@ -1,5 +1,5 @@
 {
-  "_comment": "Exemple fictif de profil. Copie-le en profile.json (ignoré par git), remplace les valeurs, puis importe-le via Options > Profil > Importer JSON et clique Enregistrer. Dates : AAAA-MM (AAAA-MM-JJ pour la naissance). Oui/non : true, false, ou null pour ne jamais répondre. Les valeurs '<A COMPLETER...>' sont traitées comme absentes.",
+  "_comment": "Fictional example profile. Copy it to profile.json (ignored by git), replace the values, then import it in Options > Profil > Importer JSON and click Enregistrer. Dates: YYYY-MM (YYYY-MM-DD for the date of birth). Yes/no: true, false, or null to never answer. Values starting with '<A COMPLETER' count as missing.",
 
   "identity": {
     "title": null,
@@ -16,7 +16,7 @@
   },
 
   "diversity": {
-    "_note": "Questionnaires volontaires (égalité des chances). null = laissé à remplir à la main.",
+    "_note": "Voluntary equal-opportunity questions. null = left for you to answer by hand.",
     "genderIdentity": null,
     "transgender": null,
     "sexualOrientation": null,
@@ -44,7 +44,7 @@
 
   "education": [
     {
-      "_note": "Le premier élément est la formation actuelle : c'est lui qui remplit les formulaires.",
+      "_note": "The first item is your current degree: it is the one used to fill the forms.",
       "school": "École Alpha & Beta Business School",
       "schoolShort": "École Alpha / Beta",
       "schoolAliases": ["École Alpha", "Alpha Paris"],
@@ -90,7 +90,7 @@
 
   "experience": [
     {
-      "_note": "Le premier élément est le plus récent. Description en anglais, 2-3 phrases avec des chiffres.",
+      "_note": "Most recent first. Description in English, 2 or 3 sentences with numbers.",
       "company": "Acme Bank",
       "title": "M&A Analyst Intern",
       "type": "Internship",

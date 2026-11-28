@@ -24,7 +24,7 @@ function getTagLayer() {
   return host.shadowRoot;
 }
 
-// Small label at the top right of the field. White text on strawberry, black on tangerine (DESIGN.md).
+// Small label at the top right of the field. White text on strawberry, black on tangerine (docs/design.md).
 function addTag(el, text, background, color) {
   const rect = el.getBoundingClientRect();
   const tag = document.createElement("span");

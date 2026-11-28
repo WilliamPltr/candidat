@@ -8,7 +8,7 @@ test("empty profile normalizes to itself", () => {
 });
 
 test("example profile imports, drops comments and documents, keeps other keys", () => {
-  const example = JSON.parse(readFileSync(new URL("../context/profile.example.json", import.meta.url)));
+  const example = JSON.parse(readFileSync(new URL("../profile.example.json", import.meta.url)));
   const profile = normalizeProfile(example);
   assert.equal(profile.identity.firstName, "Alex");
   assert.equal(profile._comment, undefined);

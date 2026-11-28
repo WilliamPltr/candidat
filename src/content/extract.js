@@ -1,4 +1,4 @@
-// Turns the DOM into FieldDescriptor[] (see ARCHITECTURE.md). Walks open shadow roots.
+// Turns the DOM into FieldDescriptor[] (see docs/how-it-works.md). Walks open shadow roots.
 import { uploadedFileName } from "./upload-state.js";
 
 const SKIPPED_INPUT_TYPES = new Set(["hidden", "submit", "button", "image", "reset"]);

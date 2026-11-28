@@ -1,15 +1,21 @@
 node_modules/
 dist/
 web-ext-artifacts/
+test-results/
 .DS_Store
 
-# Données personnelles
+# Personal data: never committed
 profile.json
 *.pdf
+.env
+credentials*.json
+
+# Real application pages saved for the analysis script and the fixture tests
 fixtures/*.html
 fixtures/*.md
 fixtures/*_files/
 !fixtures/README.md
-.env
-credentials*.json
-test-results/
+
+# Local working notes
+notes/
+CLAUDE.md

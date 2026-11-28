@@ -15,7 +15,7 @@ const actions = ["next", "back", "login"].filter(a => args.includes(`--${a}`));
 if (actions.length > 1) throw new Error("Une seule action de navigation par passage.");
 const url = new URL(value("--url"));
 if (!["https:", "http:"].includes(url.protocol)) throw new Error("Une adresse HTTP(S) est requise.");
-const profile = JSON.parse(await readFile(resolve(value("--profile") ?? resolve(projectRoot, "context/profile.example.json")), "utf8"));
+const profile = JSON.parse(await readFile(resolve(value("--profile") ?? resolve(projectRoot, "profile.example.json")), "utf8"));
 let session;
 try {
   session = await launchSession({ headless: !args.includes("--headed"), profile });
