@@ -631,7 +631,7 @@ function entryKey(profile, key, n) {
 // htmlID): "legalNameSection_firstName" -> "legal name section first name". Generated ids
 // ("datafield_80580_1_1") give no rule a chance.
 function attributeWords(field) {
-  return [field.automationId, field.name, field.htmlId]
+  return [field.automationId, field.testId, field.name, field.htmlId]
     .filter((v) => typeof v === "string" && v)
     .map((v) => normalizeText(v.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_\-.[\]:]+/g, " ")))
     .filter((w) => /[a-z]{3}/.test(w));
@@ -1009,8 +1009,32 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
   if (first === false && /\b(n\/a|not applicable|non applicable)\b/i.test(field.label)) entry.value = "N/A";
   else if (typeof first === "boolean") entry.value = first ? "Yes" : "No";
   else entry.value = String(first);
+  entry.value = fitLength(entry.value, resolved.key, field.maxLength, entry.phoneCountryCode);
   entry.status = read.inferred ? "review" : "filled";
   return entry;
+}
+
+// A value longer than the box takes would be cut by the browser ("+33 6 12 34 56 78" in a
+// 10-character box keeps "+33 6 12 3"). Numbers are rewritten to fit instead: the national number
+// without its calling code, a postcode without its extension.
+function fitLength(value, key, maxLength, callingCode) {
+  if (!maxLength || value.length <= maxLength) return value;
+  if (key === "identity.phone") {
+    let digits = value.replace(/\D/g, "");
+    const code = String(callingCode ?? "").replace(/\D/g, "");
+    if (/^\s*(\+|00)/.test(value)) {
+      digits = digits.replace(/^00/, "");
+      if (code && digits.startsWith(code)) digits = digits.slice(code.length);
+      // National format: a trunk 0 for the plans that use one (France, UK, Switzerland, Germany, NL).
+      if (["33", "44", "41", "49", "31"].includes(code) && digits.length + 1 <= maxLength) digits = `0${digits}`;
+    }
+    if (digits.length <= maxLength) return digits;
+  }
+  if (/^address\.(postalCode|zip)/.test(key)) {
+    const base = value.split(/[-\s]/)[0];
+    if (base.length <= maxLength) return base;
+  }
+  return value;
 }
 
 // `documents`: stored files by kind ({ cv: { name, type, data }, coverLetter: ... }), may be absent.

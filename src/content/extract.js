@@ -335,6 +335,9 @@ function describe(el, kind) {
     // Ids and names often say what the field is ("legalNameSection_firstName"): used when the label says nothing.
     htmlId: el.id || null,
     automationId: el.getAttribute("data-automation-id"),
+    // Test hooks some portals name their fields with (Lever, Greenhouse: data-qa="name-input").
+    testId: el.getAttribute("data-qa") || el.getAttribute("data-testid") || el.getAttribute("data-test") || null,
+    maxLength: el.maxLength > 0 ? el.maxLength : null,
     autocomplete: el.getAttribute("autocomplete"),
     lang: el.closest("[lang]")?.getAttribute("lang") ?? null,
     // A box that is one option of a question asked above it ("business groups you are interested in").
