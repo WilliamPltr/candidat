@@ -16,3 +16,16 @@ test("listbox button: the career site through the Website sub-list, never a fair
   assert.equal(await applyEntry(source), true);
   assert.equal(win.document.getElementById("source--source").textContent, "Blackstone Careers Website");
 });
+
+test("div combobox (Crédit Agricole civility): found, labelled, and set from the profile", async () => {
+  const win = loadPage("custom-select.html");
+  const fields = extractFields(win.document);
+  assert.deepEqual(fields.map((f) => [f.label, f.kind, f.currentValue]), [
+    ["Civilité", "listbox", null], ["Prénom", "text", null], ["Pays", "text", null],
+  ]);
+  assert.equal(fields[0].required, true);
+  const [civility] = planFill(fields, { identity: { title: "Mr." } });
+  assert.equal(civility.field.label, "Civilité");
+  assert.equal(await applyEntry(civility), true);
+  assert.equal(win.document.querySelector(".summary").textContent, "Monsieur");
+});

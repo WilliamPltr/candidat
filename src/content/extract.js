@@ -3,6 +3,7 @@ import { uploadedFileName } from "./upload-state.js";
 
 const SKIPPED_INPUT_TYPES = new Set(["hidden", "submit", "button", "image", "reset"]);
 const FIELD_SELECTOR = "input, textarea, select";
+const LIST_OPENER = 'button[aria-haspopup="listbox"], [role="combobox"][aria-haspopup="listbox"]:not(input, select, textarea, button)';
 
 // Inputs that belong to another vendor's widget on the career page, never to the application:
 // consent managers, support chats, captchas, share buttons, the country search of phone-prefix
@@ -42,6 +43,8 @@ const REQUIRED_MARK = /\s*[*\u2731]+\s*$/;
 // Select2 and similar widgets print their placeholder inside the label ("Langue 1 Sélectionner une option").
 const PLACEHOLDER_TAIL = /\s*(s[ée]lectionner une option|select an option|choose an option|please select|choose one\.*)\s*$/i;
 // The text of a list button before anything is chosen.
+// A prompt sentence in place of a value (kept in sync with drivers/listbox.js).
+const LIST_PROMPT = /^(s[ée]lectionne[rz]|choisisse[z]|veuillez (s[ée]lectionner|choisir)|please (select|choose))\b/i;
 const PLACEHOLDER_ONLY = /^(select( one)?|choose( one)?|s[ée]lectionner( une option)?|choisir|--+|please select)\W*$/i;
 export const isPlaceholderOption = (option) => option.value === "" || option.disabled || !squash(option.textContent)
   || PLACEHOLDER_ONLY.test(squash(option.textContent)) || /^(not specified|non renseign[ée])$/i.test(squash(option.textContent));
@@ -541,6 +544,8 @@ export function extractFields(root = document) {
     if (el.classList.contains("select2-search__field")) continue;
     // The text box a list button keeps next to it (Workday): part of the button, not a field.
     if (el.tagName === "INPUT" && el.previousElementSibling?.matches?.('button[aria-haspopup="listbox"]')) continue;
+    // The hidden radio inside an option of a custom list (Crédit Agricole): part of that list's opener.
+    if (el.getAttribute("aria-hidden") === "true" && el.closest('[role="option"]')) continue;
     // Copies a page keeps for measuring (auto-growing text areas): hidden from assistive tech, never typed in.
     if (el.tagName === "TEXTAREA" && el.closest('[aria-hidden="true"]')) continue;
     // File inputs are often visually hidden but still the real control, so they skip the visibility check.
@@ -577,8 +582,11 @@ export function extractFields(root = document) {
     }
   }
   // Buttons that open a list (Workday "Select One"): a question with options known once open.
-  for (const button of deepQuery(root, 'button[aria-haspopup="listbox"]')) {
+  // Same for a plain element acting as a combobox (Crédit Agricole's "customSelect" div), unless it
+  // only wraps a real control (Select2, react-select): that control is already a field.
+  for (const button of deepQuery(root, LIST_OPENER)) {
     if (button.disabled || !isVisible(button) || button.closest("header, nav, [role=menubar], [role=toolbar]")) continue;
+    if (button.tagName !== "BUTTON" && (button.querySelector(FIELD_SELECTOR) || button.closest(".select2-container"))) continue;
     const field = describe(button, "listbox");
     // "Select One Required" is the button's own text: the question is the field's legend or label.
     if (!field.label || PLACEHOLDER_ONLY.test(field.label.replace(/\s*required$/i, ""))
@@ -591,7 +599,7 @@ export function extractFields(root = document) {
     }
     if (!field.label) continue;
     const text = clean(button.textContent);
-    field.currentValue = !text || PLACEHOLDER_ONLY.test(text) ? null : text;
+    field.currentValue = !text || PLACEHOLDER_ONLY.test(text) || LIST_PROMPT.test(text) ? null : text;
     fields.push(field);
   }
   for (const group of deepQuery(root, ARIA_GROUP)) {

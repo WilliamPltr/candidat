@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Div combobox</title></head>
+<body>
+  <!-- Crédit Agricole careers (WordPress "customSelect"): a div with role=combobox opening a listbox
+       whose options repeat their text (screen-reader span + label of a hidden radio). -->
+  <h2>Informations personnelles</h2>
+  <div class="block-form-field civility">
+    <label for="apply_civility" id="label-apply-civility">Civilité<span class="required">*</span></label>
+    <div class="input-container select hasCustomSelect">
+      <div class="customSelect" id="apply_civility">
+        <div tabindex="0" role="combobox" required class="summary" aria-labelledby="label-apply-civility"
+             aria-haspopup="listbox" aria-expanded="false" aria-controls="customSelect-civility">Sélectionnez votre civilité</div>
+        <div class="panel" id="customSelect-civility" role="listbox" tabindex="-1" hidden>
+          <div role="menu">
+            <div role="option" aria-selected="false"><span class="sr-only">Madame</span><input aria-hidden="true" id="o1" type="radio" value="1021" name="apply_civility"><label aria-hidden="true" for="o1">Madame</label></div>
+            <div role="option" aria-selected="false"><span class="sr-only">Monsieur</span><input aria-hidden="true" id="o2" type="radio" value="1020" name="apply_civility"><label aria-hidden="true" for="o2">Monsieur</label></div>
+            <div role="option" aria-selected="false"><span class="sr-only">Ne souhaite pas se prononcer</span><input aria-hidden="true" id="o3" type="radio" value="193176" name="apply_civility"><label aria-hidden="true" for="o3">Ne souhaite pas se prononcer</label></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <label for="apply_firstname">Prénom<span class="required">*</span></label>
+  <input type="text" name="apply_firstname" id="apply_firstname" required>
+  <!-- A Select2-like wrapper: role=combobox around a real control, already extracted through it. -->
+  <label for="country">Pays</label>
+  <span role="combobox" aria-haspopup="listbox" class="wrapper"><input id="country" type="text"></span>
+  <script>
+    const summary = document.querySelector(".summary");
+    const panel = document.getElementById("customSelect-civility");
+    summary.addEventListener("click", () => { panel.hidden = !panel.hidden; summary.setAttribute("aria-expanded", String(!panel.hidden)); });
+    // Like the real site: the hidden radio's change sets the value (a click on the option div alone does nothing).
+    for (const radio of panel.querySelectorAll('input[type="radio"]')) radio.addEventListener("change", () => {
+      for (const o of panel.querySelectorAll('[role="option"]')) o.setAttribute("aria-selected", String(o.contains(radio)));
+      summary.textContent = radio.nextElementSibling.textContent;
+      panel.hidden = true;
+    });
+  </script>
+</body>
+</html>
