@@ -160,6 +160,9 @@ function fileQuestion(el) {
   let node = el;
   for (let depth = 0; depth < 5 && node; depth++, node = node.parentElement) {
     if (node.tagName === "FORM") break;
+    // A heading shared by several uploads names none of them in particular.
+    const parent = node.parentElement;
+    if (parent && [...parent.querySelectorAll('input[type="file"]')].some((f) => f !== el)) return "";
     for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling) {
       if (holdsField(prev)) return "";
       const t = textWithoutControls(prev);
