@@ -1,9 +1,9 @@
 // Background script (event page): routes messages. LLM calls and cache arrive in phase 3.
 import { MSG } from "../shared/messages.js";
-import { STORAGE_KEYS, normalizeProfile, normalizeSettings } from "../shared/profile-schema.js";
+import { STORAGE_KEYS, normalizeProfile, normalizeSettings, emptyProfile } from "../shared/profile-schema.js";
 import { fromExtensionPage } from "../shared/sender.js";
 import { MEMORY_KEY, normalizeMemory, mergeRecords } from "../shared/memory.js";
-import { answerFields } from "./llm.js";
+import { answerFields, profileFromCv } from "./llm.js";
 
 const CONTENT_ENTRY = "src/content/index.js";
 
@@ -183,6 +183,17 @@ async function handle(message, sender) {
       const profile = await loadProfile();
       if (!profile || !Array.isArray(message.fields)) return { ok: true, answers: [], calls: 0 };
       return { ok: true, ...(await answerFields({ settings, profile, fields: message.fields, job: message.job ?? {}, storage: browser.storage.local })) };
+    }
+    if (message.type === MSG.PROFILE_FROM_CV) {
+      if (!fromExtensionPage(sender?.url, browser.runtime.getURL(""))) return { ok: false, error: "page-unavailable" };
+      const settings = normalizeSettings((await browser.storage.local.get(STORAGE_KEYS.settings))[STORAGE_KEYS.settings]);
+      const docs = (await browser.storage.local.get(STORAGE_KEYS.documents))[STORAGE_KEYS.documents] ?? {};
+      const keepAlive = setInterval(() => browser.runtime.getPlatformInfo(), 10_000);
+      try {
+        return { ok: true, ...(await profileFromCv({ settings, cv: docs.cv, template: emptyProfile() })) };
+      } finally {
+        clearInterval(keepAlive);
+      }
     }
     if (message.type === MSG.NEXT_FIELD) {
       const tabId = await activeTabId();

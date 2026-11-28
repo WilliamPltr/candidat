@@ -319,6 +319,50 @@ if (browser.runtime.getURL("").startsWith("moz-extension://")) devLoop();
 
 // --- Wiring ---
 
+// --- Profile from the CV (background/llm.js): only the empty values are completed ---
+
+const isEmpty = (v) => v === "" || v === null || v === undefined || Array.isArray(v) && v.length === 0;
+function fillEmpty(target, source) {
+  let n = 0;
+  for (const [k, v] of Object.entries(source ?? {})) {
+    if (!(k in target) || isEmpty(v)) continue;
+    if (Array.isArray(target[k])) {
+      if (target[k].length === 0 && Array.isArray(v)) {
+        target[k] = v.filter((x) => x && typeof x === "object" || typeof x === "string");
+        n += target[k].length;
+      }
+    } else if (target[k] && typeof target[k] === "object") {
+      if (v && typeof v === "object" && !Array.isArray(v)) n += fillEmpty(target[k], v);
+    } else if (isEmpty(target[k]) && typeof v !== "object") {
+      target[k] = v;
+      n++;
+    }
+  }
+  return n;
+}
+const CV_ERRORS = { "no-anthropic-key": "Il faut une clé Anthropic (fenêtre Clé API) : elle lit les PDF.", "no-cv": "Enregistre d'abord ton CV.",
+  "bad-key": "Clé API refusée.", "rate-limited": "Quota atteint, réessaie plus tard.", timeout: "Pas de réponse à temps.", network: "Réseau injoignable.",
+  unreadable: "Réponse illisible, réessaie.", refused: "Requête refusée." };
+$("cv-profile").addEventListener("click", async () => {
+  $("cv-profile").disabled = true;
+  say("docs-status", "Lecture du CV...");
+  try {
+    const r = await browser.runtime.sendMessage({ type: MSG.PROFILE_FROM_CV });
+    if (!r?.ok || r.error) {
+      say("docs-status", CV_ERRORS[r?.error] ?? "Échec de la lecture du CV.");
+      return;
+    }
+    const n = fillEmpty(profile, normalizeProfile(r.profile));
+    if (n) {
+      markDirty();
+      render();
+    }
+    say("docs-status", n ? `${n} valeur${n > 1 ? "s" : ""} reprise${n > 1 ? "s" : ""} du CV. Vérifie le profil puis Enregistrer.` : "Rien de nouveau : le profil contient déjà ce que dit le CV.");
+  } finally {
+    $("cv-profile").disabled = false;
+  }
+});
+
 // --- Answer memory (shared/memory.js) ---
 
 const HOW = { choice: "choix", multi: "cases", text: "texte", long: "texte long", date: "date" };

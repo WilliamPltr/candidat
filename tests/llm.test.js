@@ -91,3 +91,16 @@ test('a fill sends the questions left to the LLM and marks its answers "IA"', as
     delete globalThis.browser;
   }
 });
+
+import { profileFromCv } from '../src/background/llm.js';
+
+test('the CV goes to Anthropic as a PDF document with the empty profile as template', async () => {
+  let body = null;
+  globalThis.fetch = async (url, init) => { body = JSON.parse(init.body); return { ok: true, status: 200, json: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"identity":{"firstName":"Jean"}}' }] }) }; };
+  const r = await profileFromCv({ settings: { keys: { anthropic: 'k' }, models: {} }, cv: { data: 'data:application/pdf;base64,JVBERi0x\nMjM=' }, template: { identity: { firstName: '' } } });
+  assert.deepEqual(r.profile, { identity: { firstName: 'Jean' } });
+  const [doc, text] = body.messages[0].content;
+  assert.deepEqual(doc.source, { type: 'base64', media_type: 'application/pdf', data: 'JVBERi0xMjM=' });
+  assert.match(text.text, /"firstName":""/);
+  assert.equal((await profileFromCv({ settings: { keys: {} }, cv: { data: 'x' }, template: {} })).error, 'no-anthropic-key');
+});
