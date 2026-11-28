@@ -20,11 +20,17 @@ function optionText(option) {
 }
 
 // The open list: the one the button controls, else the visible listbox that appeared.
+// A list the page only hides once closed (Crédit Agricole) is not open: without this check the
+// driver took it for a sub-list and waited for new options until its timeout (about 3 s per field).
+function controlledList(button) {
+  const id = button.getAttribute("aria-controls") || button.getAttribute("aria-owns");
+  const own = id ? button.ownerDocument.getElementById(id) : null;
+  return own && own.querySelector(OPTION) ? own : null;
+}
 function openListbox(button) {
   const doc = button.ownerDocument;
-  const id = button.getAttribute("aria-controls") || button.getAttribute("aria-owns");
-  const own = id ? doc.getElementById(id) : null;
-  if (own && own.querySelector(OPTION)) return own;
+  const own = controlledList(button);
+  if (own) return own.closest("[hidden]") || !isVisible(own) ? null : own;
   return [...doc.querySelectorAll('[role="listbox"]')].find((l) => isVisible(l) && l.querySelector(OPTION)) ?? null;
 }
 
@@ -32,7 +38,10 @@ async function listboxOptions(button, previous = "", { timeoutMs = 3000, pollMs 
   let last = null;
   for (let waited = 0; waited < timeoutMs; waited += pollMs) {
     await sleep(pollMs);
-    const list = openListbox(button);
+    // A list that stays hidden (clicked before the page bound its handlers) can still be chosen
+    // in when its options hold a label: the label sets the hidden radio, open or not.
+    const list = openListbox(button)
+      ?? (waited >= 500 && !previous && controlledList(button)?.querySelector(`${OPTION} label`) ? controlledList(button) : null);
     const options = list ? [...list.querySelectorAll(OPTION)].filter((o) => o.getAttribute("aria-disabled") !== "true") : [];
     const signature = options.map(optionText).join("|");
     if (options.length && signature === last && signature !== previous) return options;
