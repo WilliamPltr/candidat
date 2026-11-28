@@ -560,6 +560,10 @@ export function pickOption(options, candidates, booleanAnswer, strict = false) {
     const exact = opts.indexOf(w);
     if (exact >= 0) return exact;
   }
+  // A number among ranges ("2" -> "1-3 years", "6 months" -> "6 mois ou plus"): the only range that
+  // holds it, never a word match ("3" in "1-3 years").
+  const range = booleanAnswer ? null : rangeOption(options, candidates);
+  if (range !== null) return range;
   if (booleanAnswer) {
     // Only prefix matches: "No" must not select "Not specified".
     for (const w of wanted) {
@@ -582,6 +586,26 @@ export function pickOption(options, candidates, booleanAnswer, strict = false) {
     if (i >= 0) return i;
   }
   return -1;
+}
+
+function rangeOption(options, candidates) {
+  const number = candidates.map((c) => /^\s*(\d+(?:[.,]\d+)?)\s*([a-z]+)?\s*$/i.exec(String(c))).find(Boolean);
+  if (!number) return null;
+  const n = Number(number[1].replace(",", "."));
+  const fits = (label) => {
+    const l = String(label).toLowerCase().replace(/\s+/g, " ");
+    let m;
+    if ((m = /(\d+(?:[.,]\d+)?)\s*(?:-|–|—|to|à|a)\s*(\d+(?:[.,]\d+)?)/.exec(l))) return n >= Number(m[1].replace(",", ".")) && n <= Number(m[2].replace(",", "."));
+    if ((m = /(?:more than|over|plus de|au dela de|>)\s*(\d+)/.exec(l))) return n > Number(m[1]);
+    if ((m = /(\d+)\s*(?:\+|(?:\w+ )?or more|(?:\w+ )?et plus|(?:\w+ )?ou plus)/.exec(l))) return n >= Number(m[1]);
+    if ((m = /(?:less than|under|fewer than|moins de|<)\s*(\d+)/.exec(l))) return n < Number(m[1]);
+    return false;
+  };
+  // Not a list of ranges: the usual matching applies.
+  const RANGE_LIKE = /\d\s*(-|–|—|to|à)\s*\d|\d\s*\+|\b(more than|less than|under|over|fewer than|moins de|plus de|or more|ou plus|et plus)\b/i;
+  if (options.filter((o) => o && RANGE_LIKE.test(o)).length < 2) return null;
+  const hits = options.map((o, i) => (o && fits(o) ? i : -1)).filter((i) => i >= 0);
+  return hits.length === 1 ? hits[0] : -1;
 }
 
 // --- Plan ---
