@@ -8,6 +8,7 @@ import { capturePage as captureSnapshot } from "./capture.js";
 import { detectJobRegionContext } from "./job-context.js";
 import { addMissingBlocks, addMissingLanguages } from "./items.js";
 import { normalizeText } from "../shared/normalize.js";
+import { detectCompany } from "./company.js";
 
 // Summary of the last fill (labels and statuses, no values), embedded in page snapshots
 // so the analysis of a saved fixture knows what actually happened in Firefox.
@@ -94,7 +95,7 @@ function pendingDependents(plan, from) {
 // Some pages reload a list after a later field changes (postcode -> state list) or answer an AJAX
 // call late (2 s and more) and lose our value. For a few seconds after the fill, watch what we wrote;
 // when a value is lost and its options are stable again, write it once more with the fresh options.
-async function refillLost(applied, profile, jobRegion, documents, { watchMs = 5000, pollMs = 300, title = "" } = {}) {
+async function refillLost(applied, profile, jobRegion, documents, { watchMs = 5000, pollMs = 300, title = "", company = null } = {}) {
   const refilled = [];
   const done = new Set();
   const deadline = Date.now() + watchMs;
@@ -108,7 +109,7 @@ async function refillLost(applied, profile, jobRegion, documents, { watchMs = 50
       && (a.entry.field.kind !== "select" || [...a.entry.field.element.options].some((o) => o.value !== "")));
     previous = signatures;
     if (!ready.length) continue;
-    const fresh = planFill(extractFields(document), profile, { overwrite: true, jobRegion, documents, title });
+    const fresh = planFill(extractFields(document), profile, { overwrite: true, jobRegion, documents, title, company });
     for (const a of ready) {
       done.add(a);
       const { entry } = a;
@@ -147,7 +148,9 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
   report.jobRegionDetected = detected;
   report.jobRegionAmbiguous = regionContext.ambiguous;
   const title = [document.title, ...[...document.querySelectorAll("h1, h2")].map((h) => h.textContent)].join(" ");
-  const replan = () => planFill(extractFields(document), profile, { overwrite, jobRegion, documents, title })
+  const company = detectCompany(document, location.href);
+  report.company = company?.name ?? null;
+  const replan = () => planFill(extractFields(document), profile, { overwrite, jobRegion, documents, title, company })
     .filter((e) => !elementsOf(e.field).some((el) => handled.has(el)));
 
   let plan = replan();
@@ -277,7 +280,7 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
   traceRun("fill done");
 
   // Keep watching in the background: the popup gets the report now, late page resets are repaired.
-  guard = refillLost(applied, profile, jobRegion, documents, { title }).then((refilled) => {
+  guard = refillLost(applied, profile, jobRegion, documents, { title, company }).then((refilled) => {
     for (const { before, after } of refilled) {
       if (before.status !== after.status) {
         report[before.status]--;

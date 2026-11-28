@@ -117,7 +117,7 @@ test("generalization set 2 (written after the fixes)", () => {
   ["Are you eligible to work in Switzerland?", S, "answers.workAuthorizationSwitzerland"], ["Right to work", S, "answers.workAuthorization"],
   ["Where did you hear about this opportunity?", S, "answers.howDidYouHear"], ["Referral source", S, "answers.howDidYouHear"],
   ["Were you referred by an employee?", S, "answers.knowsSomeoneAtCompany"], ["Do you know anyone who works here?", S, "answers.knowsSomeoneAtCompany"],
-  ["Have you worked for us before?", S, null], ["Have you applied to this company before?", S, null],
+  ["Have you worked for us before?", S, "answers.previouslyEmployedHere"], ["Have you applied to this company before?", S, null],
   ["Race", S, "diversity.ethnicityPreferences"], ["Gender identity", S, "diversity.genderIdentity"], ["Do you identify as transgender?", S, "diversity.transgender"],
   ["Protected veteran status", S, "diversity.militaryService"], ["Do you consider yourself to have a disability?", S, "diversity.disability"],
   ["Résumé", "file", null], ["Tell us about a project you are proud of", "textarea", null], ["Additional comments", "textarea", null],

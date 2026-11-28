@@ -1,6 +1,7 @@
 // Matching pipeline, phase 2 (no cache, no LLM yet):
 //   autocomplete attribute -> input type -> label rules -> unknown.
 // Produces one plan entry per field: what to write, and with which status.
+import { coreName } from "./company.js";
 import { normalizeText } from "../shared/normalize.js";
 import { getByKey, isMissing } from "../shared/profile-path.js";
 import { matchAutocomplete, matchRule } from "./rules.js";
@@ -40,8 +41,10 @@ function levelCandidates(level, cefr) {
 // Company named in "Have you previously been employed by <Company>?", compared with the experiences.
 function previouslyEmployed(profile, label) {
   const m = /\b(?:by|for|at|with|chez|pour|par)\s+(.+?)(?:\?|$| in | as | before)/i.exec(label);
-  if (!m) return null;
-  const company = normalizeText(m[1]).replace(/\b(group|groupe|sa|inc|plc|llc|ltd|cib|bank|banque|and|its|affiliates|subsidiaries)\b/g, "").trim();
+  // "for us", "this company", "a former employee": the company of the page.
+  const self = !m || /^(us|this (company|firm)|our (company|firm)|the company)\b/i.test(m[1].trim());
+  if (self && !pageCompany) return null;
+  const company = (self ? coreName(pageCompany.name) : normalizeText(m[1])).replace(/\b(group|groupe|sa|inc|plc|llc|ltd|cib|bank|banque|and|its|affiliates|subsidiaries)\b/g, "").trim();
   if (!company) return null;
   // "Are you currently employed by X?" only looks at the current positions.
   const current = /\b(currently|presently)\b/i.test(label);
@@ -1040,9 +1043,12 @@ function fitLength(value, key, maxLength, callingCode) {
 // `documents`: stored files by kind ({ cv: { name, type, data }, coverLetter: ... }), may be absent.
 // Title of the job the page is about (headings), set by planFill for the rules that need it.
 let jobTitle = "";
+// Company the page hires for ({ name, variants }, content/company.js), set by planFill.
+let pageCompany = null;
 
-export function planFill(fields, profile, { overwrite = false, jobRegion = null, documents = null, title = "" } = {}) {
+export function planFill(fields, profile, { overwrite = false, jobRegion = null, documents = null, title = "", company = null } = {}) {
   jobTitle = title;
+  pageCompany = company;
   // Repetitions count as instances for education and experience: the second "University/School"
   // of the page belongs to the second block even when its label has no number. Fields already
   // filled count too, so the numbering follows the page.

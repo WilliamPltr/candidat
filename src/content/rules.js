@@ -54,7 +54,9 @@ export const RULES = [
   { kinds: CHOICE, key: "education[0].inProgress", patterns: [/\bare you (currently )?(an? )?(undergraduate|graduate|master'?s?|bachelor'?s?|university|college|degree)\b.*\bstudent\b/, /\bare you (currently )?(a )?(student|enrolled)\b/, /\betes vous (actuellement )?etudiant\b/] },
   { kinds: CHOICE, key: "answers.considersMasters", patterns: [/\b(considering|planning|intend\w*|plan) (to )?(taking|take|do|doing|pursue|pursuing|study|studying)? ?(a |an )?(master|msc|mba|postgraduate)/, /\benvisagez vous (de faire )?un master\b/] },
   { kinds: CHOICE_OR_TEXT, key: "answers.previouslyApplied", patterns: [/\b(previously|ever|already) (been )?(applied|interviewed)\b/, /\bdeja (postule|candidate|passe un entretien)\b/] },
-  { kinds: CHOICE_OR_TEXT, key: "answers.previouslyEmployedHere", patterns: [/\b(previously|ever|already|currently|presently) (been )?(employed|worked|working|interned) (by|for|at|with)\b/, /\b(have you|you have) (ever )?worked (for|at|with) (?!us\b|this company\b|our company\b).+\bbefore\b/, /\bformer (employee|intern) of\b/, /\bdeja (travaille|ete employe) (chez|pour|par)\b/] },
+  { kinds: CHOICE_OR_TEXT, key: "answers.previouslyEmployedHere", patterns: [/\b(previously|ever|already|currently|presently) (been )?(employed|worked|working|interned) (by|for|at|with)\b/, /\b(have you|you have) (ever )?worked (for|at|with) (?!us\b|this company\b|our company\b).+\bbefore\b/, /\bformer (employee|intern) of\b/, /\bdeja (travaille|ete employe) (chez|pour|par)\b/,
+    // "Have you worked for us before?": the employer is the page's company (content/company.js).
+    /\b(have you|you have) (ever |previously )?(been )?(worked|employed|interned) (for|at|with|by) (us|this company|our company|this firm|our firm|the company)\b/, /\b(are|were) you (a )?(current|former|previous) (employee|intern)\b/] },
 
   { kinds: CHOICE, key: "answers.nonCompeteAgreement", not: /\bnon solicitation\b/, patterns: [/\bnon competition\b/, /\bnon compete\b/, /\bnon concurrence\b/] },
   { kinds: CHOICE, key: "answers.over18", patterns: [/\b(at least|over) 18 years\b/, /\b18 (years of age|ans) or older\b/] },
