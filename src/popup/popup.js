@@ -35,10 +35,14 @@ function showReport(report) {
     ? ` Zone du poste : ${REGION_LABELS[report.jobRegion]}${report.jobRegionManual ? "" : " (détectée)"}.`
     : " Zone du poste inconnue : choisis-la pour les questions de visa.";
   const remembered = report.memory ? ` ${report.memory} réponse${report.memory > 1 ? "s" : ""} reprise${report.memory > 1 ? "s" : ""} de la mémoire.` : "";
+  const AI_ERRORS = { "no-key": "ajoute une clé API dans les options pour que l'IA réponde aux questions restantes",
+    "bad-key": "clé API refusée", "rate-limited": "quota atteint, réessaie plus tard", "provider-down": "service indisponible",
+    timeout: "pas de réponse à temps", network: "réseau injoignable", refused: "requête refusée", "bad-request": "requête rejetée" };
+  const aiNote = report.aiError && AI_ERRORS[report.aiError] ? ` IA : ${AI_ERRORS[report.aiError]}.` : "";
   const company = report.company ? ` Entreprise : ${report.company}.` : "";
   const ignored = report.ignored ? ` ${report.ignored} facultatif${report.ignored > 1 ? "s" : ""} ignoré${report.ignored > 1 ? "s" : ""}.` : "";
   const blocking = report.unknown ? ` ${report.unknown} obligatoire${report.unknown > 1 ? "s" : ""} à compléter.` : "";
-  $("step").textContent = report.total ? `${report.total} champs analysés.${blocking}${remembered}${blocks}${items}${replaced}${kept}${ignored}${company}${zone}` : `Aucun champ à remplir sur cette page.${kept}${ignored}`;
+  $("step").textContent = report.total ? `${report.total} champs analysés.${blocking}${remembered}${blocks}${items}${replaced}${kept}${ignored}${aiNote}${company}${zone}` : `Aucun champ à remplir sur cette page.${kept}${ignored}`;
 }
 
 async function send(type, extra = {}) {

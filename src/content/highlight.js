@@ -47,6 +47,7 @@ export function markField(field, status) {
     el.style.outlineOffset = "1px";
   }
   if (status === "review") addTag(field.element, "À vérifier", COLORS.review, "#000");
+  if (status === "ai") addTag(field.element, "IA · à vérifier", COLORS.ai, "#fff");
   // Required fields left empty are the ones that block the application: make them stand out.
   if (status === "unknown" && field.required) addTag(field.element, "À compléter", COLORS.unknown, "#fff");
 }

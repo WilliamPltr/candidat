@@ -7,5 +7,6 @@ export const MSG = {
   SET_JOB_REGION: "SET_JOB_REGION", // popup -> background: zone chosen by hand ("" = automatic)
   SAVE_FIXTURE: "SAVE_FIXTURE", // popup -> background (-> content script), downloads a sanitized snapshot
   MEMORY_LEARN: "MEMORY_LEARN", // content script -> background: answers to remember (shared/memory.js)
-  LEARN_PAGE: "LEARN_PAGE",     // popup -> background (-> content script): remember every answer of the page
+  LEARN_PAGE: "LEARN_PAGE",
+  LLM_ANSWER: "LLM_ANSWER",     // content script -> background: answer the questions left (background/llm.js)     // popup -> background (-> content script): remember every answer of the page
 };

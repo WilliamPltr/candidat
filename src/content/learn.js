@@ -76,11 +76,13 @@ function confirmRemembered() {
   const fields = new Map(extractFields(document).map((f) => [f.fieldId, f]));
   const confirm = [];
   for (const [fieldId, plan] of session.planned) {
-    if (plan.source !== "memory" || !plan.memoryId || session.confirmed.has(plan.memoryId)) continue;
+    const id = plan.llmRecord?.id ?? plan.memoryId;
+    if (!["memory", "llm"].includes(plan.source) || !id || session.confirmed.has(id)) continue;
     const field = fields.get(fieldId);
     if (field && answerOf(field) !== null && same(answerOf(field), session.written.get(fieldId))) {
-      confirm.push({ id: plan.memoryId, confirm: true });
-      session.confirmed.add(plan.memoryId);
+      // An LLM answer kept as is becomes a remembered answer; a remembered one gets one more use.
+      confirm.push(plan.llmRecord ? { ...plan.llmRecord, value: answerOf(field) } : { id, confirm: true });
+      session.confirmed.add(id);
     }
   }
   send(confirm);
@@ -107,7 +109,7 @@ export function startLearning({ entries, company, host }) {
   const written = new Map();
   for (const e of entries) {
     if (!e.field?.fieldId) continue;
-    planned.set(e.field.fieldId, { source: e.source, written: e.written === true, memoryId: e.memoryId, override: e.note === "memory-correction" });
+    planned.set(e.field.fieldId, { source: e.source, written: e.written === true, memoryId: e.memoryId, override: e.note === "memory-correction", llmRecord: e.llmRecord ?? null });
   }
   const before = snapshot();
   for (const [id, value] of before) if (planned.has(id)) written.set(id, value);

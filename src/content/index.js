@@ -10,6 +10,9 @@ import { addMissingBlocks, addMissingLanguages } from "./items.js";
 import { normalizeText } from "../shared/normalize.js";
 import { detectCompany } from "./company.js";
 import { startLearning, learnPage as learnAnswers } from "./learn.js";
+import { family, learnable, makeRecord } from "../shared/memory.js";
+import { memoryQuestion } from "./match.js";
+import { MSG } from "../shared/messages.js";
 
 // Summary of the last fill (labels and statuses, no values), embedded in page snapshots
 // so the analysis of a saved fixture knows what actually happened in Firefox.
@@ -127,6 +130,63 @@ async function refillLost(applied, profile, jobRegion, documents, { watchMs = 50
 }
 
 const visibleFieldCount = () => extractFields(document).length;
+
+// Left for the LLM: questions without a rule (or whose remembered answer fit no option), visible,
+// that say what they ask. Fields the profile covers but lacks a value for are not: the profile is
+// what the LLM would answer from.
+function leftForLlm(seen) {
+  return seen.filter((e) => ["unknown", "ignored"].includes(e.status) && (e.note === null || e.note === "memory-no-option")
+    && !["file", "checkbox"].includes(e.field.kind) && family(e.field.kind) && isVisible(e.field.element)
+    && learnable(e.field, memoryQuestion(e.field), "x"));
+}
+
+async function askLlm({ seen, report, profile, documents, title, company, jobRegion }) {
+  const left = leftForLlm(seen);
+  if (!left.length || typeof browser === "undefined") return;
+  const fields = left.map((e, i) => ({ id: `f${i}`, label: e.field.label, question: memoryQuestion(e.field, company),
+    kind: family(e.field.kind), options: e.field.options?.length ? e.field.options : null, section: e.field.section ?? null,
+    required: Boolean(e.field.required), maxLength: e.field.maxLength ?? null }));
+  const job = { title: document.title, company: company?.name ?? null, site: location.host, region: jobRegion };
+  const reply = await browser.runtime.sendMessage({ type: MSG.LLM_ANSWER, fields, job });
+  report.aiCalls = reply?.calls ?? 0;
+  if (reply?.error) report.aiError = reply.error;
+  if (!reply?.answers?.length) return;
+  // Each answer goes through the usual planning (options, formats) as a one-off remembered answer.
+  const records = [];
+  const byElement = new Map();
+  for (const a of reply.answers) {
+    const i = Number(String(a.id).slice(1));
+    const entry = left[i];
+    if (!entry) continue;
+    const record = { ...makeRecord({ field: entry.field, question: fields[i].question, value: a.value, host: location.host, company: company?.name }), source: "llm" };
+    records.push(record);
+    byElement.set(entry.field.element, { before: entry, record });
+  }
+  const plan = planFill(extractFields(document), profile, { documents, title, company, memory: { records, host: location.host } });
+  for (const entry of plan) {
+    const match = byElement.get(entry.field.element);
+    if (!match || entry.source !== "memory" || !["filled", "review"].includes(entry.status)) continue;
+    const changed = await applyEntry(entry, documents);
+    traceStep("llm", entry, changed);
+    if (!changed && !entry.written) continue;
+    const { before } = match;
+    // The question leaves its old status for "IA".
+    if (before.status === "ignored") report.ignored--;
+    else {
+      report[before.status]--;
+      report.total--;
+    }
+    unmarkField(before.field);
+    entry.status = "ai";
+    entry.note = "llm";
+    entry.source = "llm";
+    entry.llmRecord = { ...match.record, source: undefined };
+    report.total++;
+    report.ai++;
+    markField(entry.field, "ai");
+    seen[seen.indexOf(before)] = entry;
+  }
+}
 
 // `jobRegion`: zone chosen in the popup or remembered for this site; detected on the page otherwise.
 export async function fillPage({ profile, overwrite = false, jobRegion: chosenRegion = null, fallbackJobRegion = null, documents = null, memory: memoryRecords = null }) {
@@ -271,6 +331,12 @@ export async function fillPage({ profile, overwrite = false, jobRegion: chosenRe
     report[entry.status]--;
     report.total--;
     entry.status = "hidden";
+  }
+  // Questions nothing answered: one grouped LLM call (background/llm.js), answers marked "IA".
+  try {
+    await askLlm({ seen, report, profile, documents, title, company, jobRegion });
+  } catch (err) {
+    console.warn("Candidat: LLM pass stopped", err);
   }
   // Lists built one item at a time (Oracle "Ajouter une langue"): the profile's missing languages.
   try {

@@ -1,8 +1,9 @@
 // Background script (event page): routes messages. LLM calls and cache arrive in phase 3.
 import { MSG } from "../shared/messages.js";
-import { STORAGE_KEYS, normalizeProfile } from "../shared/profile-schema.js";
+import { STORAGE_KEYS, normalizeProfile, normalizeSettings } from "../shared/profile-schema.js";
 import { fromExtensionPage } from "../shared/sender.js";
 import { MEMORY_KEY, normalizeMemory, mergeRecords } from "../shared/memory.js";
+import { answerFields } from "./llm.js";
 
 const CONTENT_ENTRY = "src/content/index.js";
 
@@ -140,6 +141,13 @@ async function handle(message, sender) {
     if (message.type === MSG.SAVE_FIXTURE) return { ok: true, ...(await saveFixture()) };
     // From a page the extension filled (content/learn.js): any sender of this extension may teach it.
     if (message.type === MSG.MEMORY_LEARN) return { ok: true, saved: await learn(message.records) };
+    if (message.type === MSG.LLM_ANSWER) {
+      const settings = normalizeSettings((await browser.storage.local.get(STORAGE_KEYS.settings))[STORAGE_KEYS.settings]);
+      if (settings.llmEnabled === false) return { ok: true, answers: [], calls: 0, error: "disabled" };
+      const profile = await loadProfile();
+      if (!profile || !Array.isArray(message.fields)) return { ok: true, answers: [], calls: 0 };
+      return { ok: true, ...(await answerFields({ settings, profile, fields: message.fields, job: message.job ?? {}, storage: browser.storage.local })) };
+    }
     if (message.type === MSG.LEARN_PAGE) return { ok: true, ...(await callContent("learnPage", null, namedTab, namedFrame)) };
     if (message.type === MSG.CLEAR_MARKS) {
       await callContent("clearMarks");
