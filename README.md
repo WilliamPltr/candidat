@@ -29,6 +29,17 @@ Puis, dans les options de l'extension : importer un profil JSON (modèle : `cont
 | `npm run build:chromium` | paquet de test Chromium dans `dist/chromium/` |
 | `npm run dev:chromium -- --url <adresse>` | inspection d'un portail dans un profil Chromium dédié |
 
+## Ce qui remplit les champs
+
+1. Le profil, par des règles FR/EN (`src/content/rules.js`), avec des vetos contre les faux positifs.
+2. La mémoire des réponses : ce que tu as répondu aux questions hors profil, appris tout seul après
+   « Remplir » (options : « Mémoire des réponses »).
+3. L'IA (clé Anthropic ou Mistral dans les options) pour ce qui reste, en un appel par page, réponses
+   marquées « IA · à vérifier ». Sans clé, cette étape est sautée.
+
+Le popup propose aussi « Retenir cette page », « Champ suivant » et l'accès aux formulaires
+embarqués dans un cadre. Les options lisent le CV pour compléter un profil vide.
+
 ## Documentation
 
 Tout est dans `context/` : objectif et périmètre (`PROJECT.md`), architecture, feuille de route,

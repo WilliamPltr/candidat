@@ -25,8 +25,7 @@ package.json
 src/
   background/
     index.js          # routeur de messages, injection du content script, zone du poste par site
-    llm.js            # (phase 3) appel LLM, prompt, parsing JSON
-    cache.js          # (phase 3) lecture/écriture du cache de mappings
+    llm.js            # appel LLM groupé (questions restantes, profil depuis le CV), cache llmCache
   content/
     index.js          # point d'entrée : extract -> match -> fill -> highlight, seconde passe, surveillance
     extract.js        # DOM -> FieldDescriptor[] (shadow DOM, groupes radio/cases, dates en plusieurs listes)
@@ -40,12 +39,16 @@ src/
     highlight.js      # contours par statut + étiquettes « À vérifier » / « À compléter » (Shadow DOM)
     job-context.js    # zone du poste (EU / UK / Switzerland / US) lue dans la page
     capture.js        # snapshot nettoyé de la page pour fixtures/
+    company.js        # entreprise de la page, gabarit {company}
+    learn.js          # apprentissage des réponses après un remplissage
+    frames.js         # formulaires embarqués dans une iframe
     overlay.js        # (phase 4) fenêtre rétro flottante
     adapters/         # (phase 4+) un adaptateur par ATS
   popup/   popup.html popup.css popup.js
   options/ options.html options.css options.js
   shared/
     profile-schema.js # sections du profil, valeurs par défaut, validation, réglages LLM
+    memory.js         # mémoire des réponses : clés, intentions, similarité, garde-fous
     profile-path.js   # lecture par clé pointée ("education[0].school", "languages[*].language")
     normalize.js      # normalisation des libellés
     messages.js       # noms des messages entre contextes
@@ -132,14 +135,23 @@ Quand je corrige un champ à la main après remplissage, l'overlay propose "Rete
 
 ## Pipeline de matching (match.js)
 
-Pour chaque champ, dans l'ordre (phase 2, sans cache ni LLM) :
+Pour chaque champ, dans l'ordre :
 1. Champ marqué interne par le site (« hidden », « do not delete ») -> ignoré.
 2. **Attribut autocomplete** (`given-name`, `family-name`, `email`, `tel`, `postal-code`, `address-level1`...).
 3. **Type** du champ (`email`, `tel`).
 4. **Règles** (rules.js) sur le libellé normalisé, éventuellement restreintes à une section ou à des types de champ. Les déclarations (liens avec un employé, agent public, visa étudiant US...) passent en premier et ne s'appliquent qu'aux questions à choix.
 5. **Liste de pays** reconnue par ses options (≥ 100 options dont France, Germany, Spain, Italy).
-6. Rien -> `unknown` : laissé vide, marqué « À compléter » seulement si le champ est obligatoire.
-(Phase 3 : le cache passera avant tout le reste, le LLM après les règles.)
+   Une règle est écartée par un **veto** de sa famille (`VETOES` de rules.js) quand le libellé parle d'un tiers (manager, référent, tuteur, contact d'urgence...), de l'entreprise, de la naissance ou d'un autre sujet (« Email marketing experience ») ; les règles suivantes sont essayées.
+5. **Liste de pays** reconnue par ses options (≥ 100 options dont France, Germany, Spain, Italy).
+6. **Mémoire des réponses** (`shared/memory.js`) : seulement si aucune règle ne couvre le champ, ou pour une correction faite sur ce site (prioritaire sur la règle). Même question -> `filled` ; reformulée (Dice ≥ 0,75 sur les mots significatifs) ou même intention (27 intentions FR/EN, une par compétence pour les niveaux) -> `review`. Refus si une négation ou un nombre diffère, si une question courte a changé de sujet, si deux réponses proches divergent. Questions sensibles mot pour mot uniquement ; textes longs vers textes longs seulement, toujours `review`, entreprise de la page à la place de `{company}`. Jamais d'écrasement d'une valeur présente ; une réponse qui ne correspond à aucune option n'est pas écrite.
+7. Rien -> `unknown` : laissé vide, marqué « À compléter » seulement si le champ est obligatoire.
+8. Après le remplissage, les questions restées sans réponse (hors données absentes du profil) partent au **LLM** en un seul appel (`background/llm.js`) ; réponses validées (option existante, `maxLength`) et marquées `ai`.
+
+Entreprise de la page (`content/company.js`) : vote entre JSON-LD `hiringOrganization`, `og:site_name`, tenant ou slug de l'ATS dans l'adresse, titre, logo. Sert aux questions « Have you worked for us? » et au gabarit `{company}` de la mémoire.
+
+Apprentissage (`content/learn.js`, après la surveillance de 5 s) : seuls les événements de confiance (`isTrusted`) déclenchent une lecture. Question hors règles -> retenue pour tous les sites ; champ rempli par l'extension puis changé -> correction pour ce site ; réponse de mémoire ou du LLM laissée telle quelle au clic sur Suivant / Envoyer -> confirmée (une réponse du LLM devient alors une réponse mémorisée). Jamais retenus : mots de passe, codes, signatures, numéros de carte ou d'identité.
+
+Cadres (`content/frames.js`) : si la page contient une iframe d'ATS (Greenhouse, Lever, iCIMS...) avec plus de champs que la page, c'est elle qui est remplie ; sans accès à son site, le popup propose de l'autoriser (permission optionnelle limitée à ce site).
 
 Valeurs :
 - Blocs répétés (« Language Instance 2 », 2e « University/School » de la page) -> entrée N de la liste du profil. Bloc 2 de formation = école partenaire (`jointSchool`) si `studyingAdditionalDegree`.

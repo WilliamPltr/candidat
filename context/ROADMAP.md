@@ -36,11 +36,13 @@ Statut : validée manuellement le 2026-10-24 dans Firefox sur Morgan Stanley Cam
 Le code d'écriture de `fill.js` est découpé en un pilote par widget dans `src/content/drivers/` (texte, `<select>` natif, Select2, combobox, bouton-liste, radio, cases, fichier), tous avec le même contrat `detect / read / options / write / verify` (+ `retry`). Toute écriture est relue : une valeur que la page n'a pas gardée n'est plus comptée comme remplie (`entry.unverified`, champ « À vérifier », surveillance de 5 s maintenue). La trace du recorder indique le pilote et le résultat de chaque étape (`kept` / `unverified` / `none`). Comportement inchangé pour le reste : 64 tests d'avant toujours verts, 9 tests de pilotes ajoutés. Voir ARCHITECTURE.md, « Pilotes de widgets ».
 
 ## Phase 3 : cache + LLM
-- [ ] `llm.js` : un seul appel groupé par page, JSON validé, gestion des erreurs (clé invalide, réseau, quota)
-- [ ] `cache.js` : écriture après résolution, lecture en priorité
-- [ ] "Retenir cette correction" dans l'overlay
-- [ ] Page d'options : fenêtre "Mémoire des formulaires"
-Critère : deuxième passage sur le même formulaire = zéro appel API (vérifier dans la console du background).
+- [x] `llm.js` : un seul appel groupé par page, JSON validé, gestion des erreurs (clé invalide, réseau, quota) (2026-11-28 : `background/llm.js`, Anthropic `claude-haiku-5-5` effort bas ou Mistral ; seulement les questions sans règle ni mémoire ; réponses en statut « IA »)
+- [x] `cache.js` : écriture après résolution, lecture en priorité (écart : cache des questions posées au LLM dans `llmCache` (`llm.js`), et mémoire des réponses `answerMemory` (`shared/memory.js`) consultée après les règles, pas avant : une règle du profil reste prioritaire, sauf correction faite sur le même site)
+- [x] "Retenir cette correction" dans l'overlay (écart : sans overlay, l'apprentissage est automatique après « Remplir » : réponses tapées à la main, corrections d'un champ rempli, confirmation au passage à l'étape suivante ; plus le lien « Retenir cette page » du popup)
+- [x] Page d'options : fenêtre "Mémoire des formulaires" (« Mémoire des réponses » : chercher, oublier, exporter, importer, tout effacer)
+Critère : deuxième passage sur le même formulaire = zéro appel API (vérifié par `tests/llm.test.js` ; à confirmer en vrai avec une clé).
+
+Ajouts du 2026-11-28 : filtres des widgets parasites (cookies, chats, captchas, cartes), vetos de règles (contacts d'un tiers, entreprise, naissance, autre sujet), entreprise de la page, tranches numériques, formulaires dans un cadre, « Champ suivant », profil complété depuis le CV.
 
 ## Phase 4 : overlay + adaptateurs simples
 - [ ] Overlay flottant dans un Shadow DOM, déplaçable
