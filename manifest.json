@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Candidat",
-  "version": "0.1.2",
-  "description": "Pré-remplit les formulaires de candidature. Usage personnel.",
+  "version": "0.2.0",
+  "description": "Pre-fills job application forms from your profile and stops before you submit.",
   "browser_specific_settings": {
     "gecko": {
       "id": "candidat@williampeltier.fr",
