@@ -245,6 +245,23 @@ export function matchAutocomplete(autocomplete) {
 
 // `label` and `section` must already be normalized with normalizeText.
 // Rules with `kinds` only apply to those field kinds.
+// Vetoes that win over every rule of a family: the label is about someone else,
+// about the company, about the past, or uses the keyword for another topic. The next rules are
+// still tried ("How did you hear about us? (e.g. LinkedIn)" is a source, not a profile link).
+const SOMEONE_ELSE = /\b(?:manager|supervisor|referee|references?|referent|referente|referrer|recruiter|tutor|tuteur|tutrice|maitre (?:de stage|d apprentissage)|mentor|parents?|mother|father|mere|pere|spouse|conjoint|emergency|urgence|guardian|employer|employeur|entreprise|societe|siege|headquarters|our office|their|his|her)(?: s)?\b/;
+const OTHER_TOPIC = /\b(e ?mail|phone|telephone|website|linkedin|github)\s+(marketing|campaigns?|interview|screen\w*|availability|experience|skills?|etiquette|support|sales|development|app)\b/;
+const SOURCE_OR_TASTE = /\b(hear|heard|find|found|learn\w*|discover\w*|inspire\w*|admire\w*|like (the )?most|favou?rite|entendu|connu|decouvert)\b/;
+const BIRTH = /\b(birth|born|naissance|ne a|nee a|natal\w*)\b/;
+const NOT_A_SCHOOL = /\b(society|club|association|organi[sz]ations?|team|sports?|bde|bds|asso\w*)\b/;
+const VETOES = [
+  [/^(identity\.(email|phone|fullName|firstName|lastName|middleName)|address\.|links\.)/, (l) => SOMEONE_ELSE.test(l) || OTHER_TOPIC.test(l)],
+  [/^links\./, (l) => SOURCE_OR_TASTE.test(l) || /\b(previous|former|ancien\w*|current|actuel\w*)\b/.test(l)],
+  [/^address\./, (l) => BIRTH.test(l)],
+  [/^(availability\.|answers\.availability)/, (l) => /\b(interview|entretien|call|appel|meeting)\b/.test(l)],
+  [/^education\[\d+\]\.(school|jointSchool)$/, (l) => NOT_A_SCHOOL.test(l) && !/\b(school|university|ecole|universite|business school)\b.*\b(name|nom)\b|^(school|university|ecole)\b/.test(l)],
+];
+const vetoed = (key, label) => VETOES.some(([family, test]) => family.test(key) && test(label));
+
 export function matchRule(label, section = "", kind = null) {
   if (!label) return null;
   label = label.replace(/^\d+ /, ""); // numbered questionnaire legends
@@ -252,7 +269,7 @@ export function matchRule(label, section = "", kind = null) {
     if (rule.kinds && !rule.kinds.includes(kind)) continue;
     if (rule.section && !rule.section.test(section)) continue;
     if (rule.not && rule.not.test(label)) continue;
-    if (rule.patterns.some((re) => re.test(label))) return rule.key;
+    if (rule.patterns.some((re) => re.test(label)) && !vetoed(rule.key, label)) return rule.key;
   }
   return null;
 }
