@@ -60,9 +60,12 @@ def numbers(text: str) -> set[str]:
 def terms(text: str) -> set[str]:
     """Proper nouns, acronyms and product names (as written)."""
     out = set(ACRONYM.findall(text))
-    for line in text.splitlines():
-        ws = CAPWORD.findall(line)
-        for w in ws:
+    for sentence in re.split(r"(?<=[.!?:;])\s+|\n+", text):
+        first = re.match(r"\W*([\wÀ-ÿ]+)", sentence)
+        for m in CAPWORD.finditer(sentence):
+            w = m.group(0)
+            if first and m.start() == first.start(1):
+                continue  # a sentence's first word is capitalised anyway
             if w not in COMMON_CAPS and fold(w) not in MONTHS:
                 out.add(w)
     return out
@@ -93,8 +96,8 @@ def resume_or_text(path: Path) -> tuple[Resume | None, str]:
     return None, path.read_text(encoding="utf-8", errors="replace")
 
 
-def check_rules(r: Resume | None, text: str, rules: dict) -> list[dict]:
-    """The user's house rules (cv-rules.json)."""
+def check_rules(r: Resume | None, text: str, rules: dict, kind: str = "cv") -> list[dict]:
+    """The user's house rules (cv-rules.json). Locked phrases with "scope": "cv" are not checked in letters."""
     out = []
     if not rules:
         return out
@@ -108,6 +111,8 @@ def check_rules(r: Resume | None, text: str, rules: dict) -> list[dict]:
         if fold(phrase) in fold(text):
             out.append({"rule": f"forbidden_phrase {phrase!r}"})
     for lock in rules.get("locked_phrases", []):
+        if lock.get("scope", kind) != kind:
+            continue
         if fold(lock["if"]) in fold(text) and fold(lock["must"]) not in fold(text):
             out.append({"rule": "locked_phrase", "when": lock["if"], "must_contain": lock["must"]})
     if r:
@@ -160,7 +165,7 @@ def fact_check(tailored: Path, master: Path, known: list[Path] | None = None, po
         "changed_entries": changed,
         "lost_contacts": lost,
         "placeholders": placeholders,
-        "house_rules": check_rules(tr, ttext, rules or {}),
+        "house_rules": check_rules(tr, ttext, rules or {}, "cv" if tailored.suffix == ".tex" else "letter"),
     }
 
 
