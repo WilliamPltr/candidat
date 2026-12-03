@@ -254,3 +254,44 @@ class Answers(unittest.TestCase):
                                "for monthly-rebalanced equity portfolios. At Acme Bank I built valuation models for three mandates.\n")
         self.assertEqual(code, 0, res)
         self.assertEqual(res["answers"][0]["review"], [])
+
+
+class Dates(unittest.TestCase):
+    """cvdates.py: a posting's period against roles signed and not started."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="candidat-dates-"))
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        tex = MASTER.read_text(encoding="utf-8").replace(
+            "\\cvsection{Experience}\n",
+            "\\cvsection{Experience}\n\\cventry{Acme Bank}{Paris, France}{Incoming Debt Capital Markets Intern}{Jan 2027 -- Jul 2027}\n"
+            "\\begin{itemize}\n  \\item Trading-floor role on bond issuances.\n\\end{itemize}\n", 1)
+        self.master = self.dir / "main.tex"
+        self.master.write_text(tex, encoding="utf-8")
+
+    def period(self, text):
+        from cvdates import posting_period
+        return posting_period(text)
+
+    def test_periods_read_from_postings(self):
+        self.assertEqual(self.period("# 2027 Trading and Research Summer Internship\nThe internship runs for ten weeks from June to August.")[
+            "start"], "2027-06")
+        p = self.period("Summer Analyst 2027. Join us in London.")
+        self.assertEqual((p["start"], p["end"]), ("2027-06", "2027-08"))
+        p = self.period("Off-cycle internship starting September 2027 for 6 months.")
+        self.assertEqual((p["start"], p["end"]), ("2027-09", "2028-02"))
+        p = self.period("## Form questions\n- Expected graduation date? [Spring 2027 / Winter 2027]\n\n## Description\nA great role.")
+        self.assertIsNone(p)
+
+    def test_a_summer_internship_overlapping_a_signed_role(self):
+        f = self.dir / "posting.md"
+        f.write_text("# 2027 Summer Internship - Example Fund\nThe programme runs from June to August 2027.", encoding="utf-8")
+        code, res = run("cvdates.py", f, "--master", self.master, "--today", "2026-12-03")
+        self.assertEqual(code, 0)
+        self.assertEqual([c["overlap"] for c in res["conflicts"]], ["2027-06 to 2027-07"])
+        self.assertIn("Incoming Debt Capital Markets Intern", res["conflicts"][0]["what"])
+        # Past roles are never commitments.
+        self.assertEqual(len(res["commitments"]), 1)
+        f.write_text("# Autumn 2027 internship\nStarting September 2027 for 3 months.", encoding="utf-8")
+        code, res = run("cvdates.py", f, "--master", self.master, "--today", "2026-12-03")
+        self.assertEqual(res["conflicts"], [])

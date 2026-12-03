@@ -57,7 +57,8 @@ joining PDFs. LaTeX: Tectonic (one file, `brew install tectonic` on a Mac) or a 
 
 | Script | Does |
 |---|---|
-| `posting.py <link> --out-dir D --profile P --tracker T` | posting as markdown, form questions, cover letter need, visa check, tracker matches |
+| `posting.py <link> --out-dir D --profile P --tracker T --master M` | posting as markdown, form questions, cover letter need, visa check, overlap with signed roles, tracker matches |
+| `cvdates.py <posting.md> --master M --profile P` | the posting's period against the roles the user has signed and not started |
 | `cvcheck.py <tex> --master M --out PDF --posting J --name N [--docx]` | builds the tailored CV and prints only what needs attention (`fix`, `review`) |
 | `cover_letter.py <txt> --profile P --master M --company C --role R --out PDF` | lays out and checks a cover letter |
 | `answers.py <written-answers.md> --master M --profile P [--posting J]` | checks written answers: facts, placeholders, limits, generic phrasing |
@@ -71,7 +72,7 @@ They print JSON. Read `fix` and `review`; never pass their output to the user as
 ### 1. Get the posting
 
 ```
-python scripts/posting.py "<link>" --out-dir "<scratch>/postings" --profile "<folder>/profile.json" --tracker "<folder>/tracker.xlsx"
+python scripts/posting.py "<link>" --out-dir "<scratch>/postings" --profile "<folder>/profile.json" --tracker "<folder>/tracker.xlsx" --master "<folder>/cv/<main>.tex"
 ```
 
 - Exit 4 `closed`: tell the user and stop (log `Skipped`, "closed"). Exit 5: read the posting in the browser and save its
@@ -92,6 +93,11 @@ there; with only a LinkedIn link, ask the user for the description or the compan
 - **Dates and length**: the posting's start date and length against the profile's availability (`answers.availabilityStart`,
   `answers.internshipDurationMonths`). A fixed start before the user is available, or a length the user can't do, rules
   them out: stop and say why. "Flexible" doesn't.
+- **Overlap with a role already signed** (`dates.conflicts` in the fetch result; `scripts/cvdates.py` on a posting saved by
+  hand): the posting's period overlaps a role of the master CV or profile that starts later ("Incoming ... Intern, Jan
+  2027 - Jul 2027" against a June-August summer internship). Never decide it alone: say it at the checkpoint with the
+  months in common, and ask whether to apply anyway (an earlier end, a deferred start). In auto mode, go on and put it
+  first in the report line of that application.
 - **Degree level**: a Master's-only or PhD-only role rules out a Bachelor student; "preferred" doesn't. Graduation year
   ranges never stop an application: note them in changes.md.
 - **Language**: a role requiring a language the profile doesn't list at the asked level rules the user out.

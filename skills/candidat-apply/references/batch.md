@@ -19,10 +19,10 @@ the other in this conversation.
 1. **Queue.** `python scripts/queue.py pick "<folder>/jobs.txt" --n <N> --tracker "<folder>/tracker.xlsx"` returns the next
    N links (two per company per day at most, links already in the tracker moved below `# done`). For links the user just
    gave, use those.
-2. **Fetch** each with posting.py into `<scratch>/postings` (in parallel). Drop closed postings and visa `no` (log
+2. **Fetch** each with posting.py into `<scratch>/postings` (in parallel, with `--master`). Drop closed postings and visa `no` (log
    `Skipped` with the reason, move the link below `# done` with `queue.py done`). Take the next links to keep N.
 3. **Tailor**: one subagent per posting with the tailoring prompt, all at once.
-4. **Checkpoint**: one message for the batch: per posting, the angle in a line, gaps, visa notes; then the drafted written
+4. **Checkpoint**: one message for the batch: per posting, the angle in a line, gaps, visa notes, overlaps with a signed role; then the drafted written
    answers. Skip in auto mode.
 5. **Sign-ins**: open one tab per site that needs an account (Workday, iCIMS, Taleo, SuccessFactors...) at its sign-in page,
    and tell the user in one message: "Connecte-toi (ou crée un compte) dans ces onglets, puis laisse-les : Acme (Workday),

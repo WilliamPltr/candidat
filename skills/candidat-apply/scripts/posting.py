@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetch a job posting as markdown, through the application system's public job API when it has one.
 
-    python posting.py <link> --out-dir <folder> [--profile profile.json] [--tracker tracker.xlsx]
+    python posting.py <link> --out-dir <folder> [--profile profile.json] [--tracker tracker.xlsx] [--master master.tex]
 
 Covers Greenhouse, Lever, Ashby, SmartRecruiters, Workable and Workday (their public job-board endpoints, the
 ones their career pages read), then any page that carries schema.org JobPosting data. Never LinkedIn.
@@ -11,6 +11,7 @@ description) and prints a summary:
 - cover_letter: required | optional | asked (the text asks for one) | none | unknown
 - questions: the form's own questions where the system publishes them (Greenhouse), with required flags
 - visa: the extension's visa check against profile.json (verdict yes | no | maybe | null, with the sentences)
+- dates: the posting's period and the roles of the master CV and profile starting later that it overlaps (cvdates.py)
 - in_tracker: rows of the tracker for the same company, same_posting when the link (or job id) is already there
 - closed: the system says the posting no longer exists
 
@@ -30,8 +31,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from datetime import date
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cvdates import check as dates_check  # noqa: E402
 from cvlib import emit, fold
 
 UA = "Mozilla/5.0 (compatible; candidat-posting/1.0; +https://github.com/WilliamPltr/candidat)"
@@ -281,6 +284,7 @@ def main() -> None:
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--profile", type=Path)
     ap.add_argument("--tracker", type=Path)
+    ap.add_argument("--master", type=Path, help="the master CV (.tex): its roles starting later are compared with the posting's dates")
     a = ap.parse_args()
     if re.search(r"linkedin\.com", a.link, re.I):
         emit({"error": "LinkedIn is never automated. Find the same role on the company's careers site, or ask the user for the description."}, 6)
@@ -303,6 +307,8 @@ def main() -> None:
     md.write_text("\n".join(lines) + "\n", encoding="utf-8")
     res = {"file": str(md), "system": d["system"], "company": d["company"], "role": d["role"], "location": d.get("location", ""), "language": d["language"], "cover_letter": d["cover_letter"], "questions": d.get("questions", []), "visa": visa(md, a.profile, region_of(d.get("location", "")))}
     res.update(tracker_rows(a.tracker, d["company"], a.link))
+    # The posting's dates against roles the user has signed and not started (cvdates.py).
+    res["dates"] = dates_check(md.read_text(encoding="utf-8"), a.master, a.profile, date.today())
     emit(res)
 
 
