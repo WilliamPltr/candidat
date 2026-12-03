@@ -51,14 +51,14 @@ test('a correction is kept for its site only and wins over the rule there', () =
 
 test('the plan uses remembered answers: exact is filled, the rest to check, a missing option is not guessed', () => {
   loadHtml(`<form>
-    <label for="o">Which office location is your top choice?</label><select id="o"><option></option><option>London</option><option>Paris</option></select>
+    <label for="o">Which team would you prefer to join?</label><select id="o"><option></option><option>London</option><option>Paris</option></select>
     <fieldset><legend>Are you open to working in another office?</legend><input type="radio" name="r" id="ry"><label for="ry">Yes</label><input type="radio" name="r" id="rn"><label for="rn">No</label></fieldset>
     <label for="p">Python level</label><select id="p"><option></option><option>Beginner</option><option>Expert</option></select>
     <label for="w">Why do you want to join Lazard?</label><textarea id="w"></textarea>
     <label for="f">Have you ever volunteered?</label><input id="f" value="Already typed">
   </form>`, { scripts: false });
   const company = { name: 'Lazard', variants: ['lazard'] };
-  const records = [rec('Which office location is your top choice?', 'select', 'Paris'),
+  const records = [rec('Which team would you prefer to join?', 'select', 'Paris'),
     rec('Would you be open to working in another office?', 'radio', 'Oui'),
     rec('Your level of proficiency in Python', 'select', 'Advanced'),
     rec('Why do you want to join {company}?', 'textarea', 'I admire {company}.'),
@@ -92,10 +92,10 @@ test('what is never kept, and how records merge', () => {
 import { fillPage, guardDone } from '../src/content/index.js';
 
 test('a fill writes remembered answers and counts them', async () => {
-  loadHtml(`<form><label for="o">Which office location is your top choice?</label>
+  loadHtml(`<form><label for="o">Which team would you prefer to join?</label>
     <select id="o"><option value=""></option><option value="l">London</option><option value="p">Paris</option></select>
     <label for="v">Have you ever volunteered with an association?</label><input id="v"></form>`);
-  const records = [rec('Which office location is your top choice?', 'select', 'Paris'), rec('Have you ever volunteered with an association?', 'text', 'Yes, tutoring at Article 1')];
+  const records = [rec('Which team would you prefer to join?', 'select', 'Paris'), rec('Have you ever volunteered with an association?', 'text', 'Yes, tutoring at Article 1')];
   const report = await fillPage({ profile: {}, memory: records });
   await guardDone();
   assert.equal(document.getElementById('o').value, 'p');

@@ -566,6 +566,8 @@ function expectedDateFormat(field) {
   if (/MM\W*(YYYY|AAAA)/.test(hint)) return "MM/YYYY";
   if (/^\W*(YYYY|AAAA)\W*$/.test(hint)) return "YYYY";
   if (/\bmonth\s*\/\s*year\b/i.test(field.label ?? "")) return "MM/YYYY";
+  // Ashby's date picker ("Pick date...") reads a typed US date.
+  if (/\bashby-application-form-input-date\b/.test(field.element?.className ?? "")) return "MM/DD/YYYY";
   return null;
 }
 

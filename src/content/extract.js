@@ -64,8 +64,13 @@ const GENERIC_PLACEHOLDER = /^(type (your|a) (response|answer)|type here|enter t
 // printed above a control that has no <label>. Long text is allowed because questions can be long.
 // A block holding another field ends the search: its text belongs to that field (idea from
 // Bitwarden's autofill, which stops at "new section" elements).
+// Help text printed between a question and its control ("The exact day doesn't need to be accurate"
+// under Ashby's "What is your graduation date?"): the question above it names the field.
+const DESCRIPTION_BLOCK = /(^|[\s_-])[\w-]*(description|help-?text|helper|hint|instructions?)([\s_-]|$)/i;
+
 function neighbourText(start, maxDepth = 4) {
   let node = start;
+  let help = "";
   for (let depth = 0; depth < maxDepth && node; depth++, node = node.parentElement) {
     let prev = node.previousElementSibling;
     while (prev) {
@@ -74,13 +79,15 @@ function neighbourText(start, maxDepth = 4) {
         prev = prev.previousElementSibling;
         continue;
       }
-      if (holdsField(prev)) return "";
+      if (holdsField(prev)) return help;
       const t = textWithoutControls(prev);
-      if (t && t.length <= 300) return t;
+      if (t && t.length <= 300 && DESCRIPTION_BLOCK.test(prev.className ?? "") && !help && prev.previousElementSibling) {
+        help = t;
+      } else if (t && t.length <= 300) return t;
       prev = prev.previousElementSibling;
     }
   }
-  return "";
+  return help;
 }
 
 // Bare text right next to the control, in the same parent: "First name: <input>" (before) or

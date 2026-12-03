@@ -70,3 +70,19 @@ test("a suggestion laid out in blocks (name, country, domain) is read by its nam
   assert.equal(optionLabel(document.getElementById("a")), "ESSEC Business School");
   assert.equal(optionLabel(document.getElementById("b")), "ESSEC Business School");
 });
+
+// Ramp (Ashby): help text printed between the question and the date picker, and a <label for> that
+// points at no element. The question names the field, and the picker gets a US date to check.
+test("Ashby: the question above a help text names the date picker, which gets MM/DD/YYYY", async () => {
+  const { planFill } = await import("../src/content/match.js");
+  const { extractFields } = await import("../src/content/extract.js");
+  loadHtml(`<div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="8de8">What is your graduation date?</label>
+    <div class="_description_1jxsh_48 ashby-application-form-question-description"><p><em>The exact day doesn’t need to be accurate, but the month and year are helpful!</em></p></div>
+    <div class="react-datepicker-wrapper"><div class="react-datepicker__input-container"><input type="text" placeholder="Pick date..." class="_input_gc9ve_28 ashby-application-form-input-date" required value=""></div></div></div>`, { scripts: false });
+  const [field] = extractFields(document);
+  assert.equal(field.label, "What is your graduation date?");
+  const [e] = planFill([field], { education: [{ school: "Alpha", expectedGraduation: "2027-06", inProgress: true }] });
+  assert.equal(e.profileKey, "education[0].expectedGraduation");
+  assert.equal(e.value, "06/01/2027");
+  assert.equal(e.status, "review");
+});

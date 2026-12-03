@@ -10,7 +10,7 @@ test('answers typed by hand are learned; the profile fields only as corrections;
   loadHtml(`<form>
     <label for="fn">First name</label><input id="fn" value="Jean">
     <label for="c">City</label><input id="c" value="Paris">
-    <label for="o">Which office location is your top choice?</label><select id="o"><option></option><option>London</option><option>Paris</option></select>
+    <label for="o">Which team would you prefer to join?</label><select id="o"><option></option><option>London</option><option>Paris</option></select>
     <label for="w">Why do you want to join Lazard?</label><textarea id="w"></textarea>
     <label for="pw">Password</label><input id="pw" type="text">
     <fieldset><legend>Which sports do you practise?</legend>
@@ -25,10 +25,10 @@ test('answers typed by hand are learned; the profile fields only as corrections;
   document.getElementById('t1').checked = true;
   const records = collect({ fields: extractFields(document), before, planned, company, host: 'lazard.wd3.myworkdayjobs.com' });
   const by = Object.fromEntries(records.map((r) => [r.q, r]));
-  assert.deepEqual(Object.keys(by).sort(), ['city', 'which office location is your top choice', 'which sports do you practise', 'why do you want to join {company}']);
+  assert.deepEqual(Object.keys(by).sort(), ['city', 'which sports do you practise', 'which team would you prefer to join', 'why do you want to join {company}']);
   assert.equal(by.city.override, true);
   assert.equal(by.city.host, 'lazard.wd3.myworkdayjobs.com');
-  assert.equal(by['which office location is your top choice'].value, 'Paris');
+  assert.equal(by['which team would you prefer to join'].value, 'Paris');
   assert.equal(by['why do you want to join {company}'].value, '{company} is the best place to learn M&A.');
   assert.deepEqual(by['which sports do you practise'].value, ['Rowing']);
   assert.equal(records.some((r) => r.q === 'first name'), false);
