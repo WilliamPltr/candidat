@@ -1,23 +1,7 @@
-// Conservative navigation helpers for the test runner; never used by the filling extension.
-import { normalizeText } from "../../src/shared/normalize.js";
+// Navigation helpers for the test runner. The button rules are shared with the extension (src/shared/navigation-rules.js).
+import { LABELS, allowedAction, finalReviewHeading } from "../../src/shared/navigation-rules.js";
 
-const FINAL = /\b(submit|send|envoyer|soumettre|postuler|apply|withdraw|retirer|delete|supprimer|purchase|payer|register|sign up|creer un compte|inscrire)\b/;
-const LABELS = {
-  next: /^(next|continue|save and continue|suivant|suivante|continuer|enregistrer et continuer|review|review application|verifier)$/,
-  back: /^(back|previous|retour|precedent|precedente)$/,
-  login: /^(sign in|log in|login|se connecter|connexion)$/,
-};
-
-export function allowedAction(action, label) {
-  const text = normalizeText(label);
-  return Boolean(LABELS[action]?.test(text)) && !FINAL.test(text);
-}
-
-export function finalReviewHeading(text) {
-  const heading = normalizeText(text);
-  return /^(review|final review|recapitulatif|verification finale)$/.test(heading)
-    || /\b(review (your )?application|application review|review and submit|verifier votre candidature)\b/.test(heading);
-}
+export { allowedAction, finalReviewHeading };
 
 export async function navigateStep(page, action) {
   if (!LABELS[action]) throw new Error("Action de navigation inconnue.");

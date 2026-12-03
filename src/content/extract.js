@@ -108,7 +108,7 @@ function structuralLabel(el) {
 }
 
 // Every element matching `selector` under `root`, including inside open shadow roots, in DOM order.
-function deepQuery(root, selector) {
+export function deepQuery(root, selector) {
   const found = [];
   const visit = (node) => {
     for (const el of node.querySelectorAll("*")) {
