@@ -60,6 +60,7 @@ joining PDFs. LaTeX: Tectonic (one file, `brew install tectonic` on a Mac) or a 
 | `posting.py <link> --out-dir D --profile P --tracker T` | posting as markdown, form questions, cover letter need, visa check, tracker matches |
 | `cvcheck.py <tex> --master M --out PDF --posting J --name N [--docx]` | builds the tailored CV and prints only what needs attention (`fix`, `review`) |
 | `cover_letter.py <txt> --profile P --master M --company C --role R --out PDF` | lays out and checks a cover letter |
+| `answers.py <written-answers.md> --master M --profile P [--posting J]` | checks written answers: facts, placeholders, limits, generic phrasing |
 | `tracker.py add|update|find|summary|today` | the tracker |
 | `queue.py add|pick|done|list` | jobs.txt |
 
@@ -117,9 +118,15 @@ Read `references/tailoring.md` (and `references/latex.md`) before your first tai
 4. Save into the job folder: the PDF (`Firstname_Lastname_CV_Company.pdf`), the .docx if made, the tailored source as
    `cv-src/`, and `changes.md` (the `.changes.md` the check wrote, with its `<...>` slots filled: tailoring.md).
 
-**Written answers**: for text questions in job-posting.md (Greenhouse publishes them), draft answers now in scratch:
-specific to this company and team, built on real evidence from the master, under 150 words unless asked otherwise, in the
-posting's language, following the user's writing rules (folder.md, "Writing").
+**Written answers**: for text questions in job-posting.md (Greenhouse publishes them, posting.py lists them), write the
+answers now, as `references/written-answers.md` says, into `written-answers.md` in the job folder, and check them with
+`scripts/answers.py`. Facts about the user come only from the master CV and profile.json; a question asking for a fact
+neither holds (a personal trading account, an office preference) is asked to the user once and saved in profile.json.
+
+**Who writes**: the CV, the letter and every written answer are written by the default model (Opus): this conversation
+or a tailoring subagent. A filling subagent (Sonnet) only uploads, clicks and pastes prepared texts. If this
+conversation itself runs on a smaller model (Sonnet, Haiku), start a writing subagent with `model: opus` for the CV, the
+letter and the answers, and keep the filling here.
 
 **Cover letter**: when job-posting.md says `Cover letter: required`, `optional`, `asked` or `unknown` (except Workday
 postings that don't ask), write one as `references/cover-letter.md` says.

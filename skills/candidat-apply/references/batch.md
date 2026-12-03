@@ -5,8 +5,11 @@ the other in this conversation.
 
 - **Keep this conversation small.** You pick the queue, start subagents, relay what the user must do, and in Submit mode
   click Submit. You never fill a form or tailor a CV here.
-- **Models.** Filling and check subagents: `sonnet` when the tool lets you choose. Tailoring subagents: the default model
-  (the CV is where judgment matters).
+- **Models.** Every text the employer reads (CV, cover letter, written answers) is written by the default model (Opus):
+  this conversation or a tailoring subagent, never a filling subagent. Filling and check subagents: `sonnet` (medium
+  effort) when the tool lets you choose: they upload, click and paste the texts prepared in the job folder, nothing
+  more. A question with no prepared answer goes back to you (their "Questions:" line): write the answer here or in a
+  tailoring subagent, save it in written-answers.md, then start a new filling subagent to paste it.
 - **Short messages.** When a subagent replies and the user has nothing to do, one line ("Acme : prête dans son onglet.")
   or nothing. Relay only what the user must do, in your words.
 - Never schedule wakeups or loops: each subagent tells you when it finishes.
@@ -54,7 +57,8 @@ references/latex.md; read the user's notes and cv-rules.json in cv/ first).
 - Scratch: <scratch>/<company-role>/
 - Mode: <Review | Fill all | Submit>
 Do the eligibility check (SKILL.md step 2) first; if it rules the user out, reply "Eligibility: skip: <reason>" and stop.
-Then tailor, check until `fix` is empty, look at the page, save CV, cv-src/, changes.md; draft written answers and the
+Then tailor, check until `fix` is empty, look at the page, save CV, cv-src/, changes.md; write the written answers
+(references/written-answers.md, checked with scripts/answers.py, saved as written-answers.md in the job folder) and the
 cover letter when needed. Don't open the application form, don't touch the tracker, don't start subagents.
 Reply in at most 10 lines: Eligibility, CV file, angle, gaps, written answers drafted (count), letter (file or none),
 anything the user must decide.
@@ -72,6 +76,8 @@ all or Submit mode). You never click Submit.
 - Profile: <folder>/profile.json
 Upload the CV and letter through the Candidat panel, click Remplir, finish what the report leaves, go
 through the steps with Étape suivante vérifiée, write application-record.md page by page, log the tracker row.
+Written answers: paste the prepared ones from written-answers.md, word for word. Never write a new text yourself,
+even a short one: an open question with no prepared answer goes under "Questions" with its exact wording and limit.
 Pass your tab's id on every browser action; never use another tab.
 Reply in at most 8 lines: Status (ready | needs the user | stopped), Tab: <id> <address>, For the user: <what, one line
 each>, Questions: <exact wording, form>, Submit check: <passed | failed: which> (Submit mode).

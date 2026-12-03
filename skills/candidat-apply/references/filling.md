@@ -48,6 +48,9 @@ REMPLI (12)
 
 ## On each page
 
+0. **Cookie banner** (the report's ALERTES says when one is open): refuse the optional cookies ("Decline all", "Reject
+   all", "Refuser", "Only necessary", "Continuer sans accepter"); with no such button, close the banner. Never accept
+   them for the user.
 1. Upload the tailored CV and letter in the panel's boxes (first page with an upload, or once per application: Candidat
    keeps them for the tab).
 2. Click **Remplir**, wait for the report (a few seconds: the action number goes up), read it. **ALERTES** first: a
@@ -57,8 +60,9 @@ REMPLI (12)
 4. **RESTE**: answer each, in this order of sources: profile.json (every field and the `answers` section, by meaning, not
    by key name), the master CV, this posting, the drafted written answers. Never guess an answer that states a fact about
    the user. In Review mode, leave what none of them answers and note it for the hand-off.
-5. Open questions: paste the drafted answer for this posting (SKILL.md step 3). A question you had not drafted: write it
-   now, same rules.
+5. Open questions: paste the prepared answer from the job folder's written-answers.md (SKILL.md step 3). A question
+   with no prepared answer: in the main conversation (default model), write it now (written-answers.md rules) and check
+   it with answers.py; as a filling subagent, never write it: return it with its exact wording and limit.
 6. Click **Remplir** again only if the page added fields after your answers (it never overwrites what you
    or the user typed).
 7. Record the page in application-record.md (below).
