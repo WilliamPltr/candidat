@@ -6,10 +6,24 @@ import { samePhone } from "../../shared/phone.js";
 // Long texts (descriptions, drafts) are inserted in one go, like a paste, to stay fast.
 const TYPE_MAX_LENGTH = 80;
 
+// Fields that react to each key: suggestions (role=combobox, aria-autocomplete, a datalist), input
+// masks (phone, dates, numbers, a pattern, a placeholder like "MM/YYYY" or "__/__"). Everything else
+// takes the whole value at once, like a paste: much faster on pages that re-render on every key.
+function reactsToKeys(el) {
+  if (el.tagName === "TEXTAREA") return false;
+  const type = (el.getAttribute("type") || "text").toLowerCase();
+  if (["tel", "number", "date", "month", "search"].includes(type)) return true;
+  if (el.getAttribute("role") === "combobox" || el.hasAttribute("aria-autocomplete") || el.hasAttribute("list")) return true;
+  if (el.hasAttribute("pattern") || /^(numeric|tel|decimal)$/.test(el.getAttribute("inputmode") ?? "")) return true;
+  if ([...el.attributes].some((a) => /mask/i.test(a.name) || (a.name === "class" && /mask|date|picker|autocomplete|typeahead|phone/i.test(a.value)))) return true;
+  return /\b(mm|dd|yyyy|aaaa|jj)\b|[_#]{2}|\d{2}[/.-]\d{2}/i.test(el.getAttribute("placeholder") ?? "");
+}
+
 // Types the value character by character with key events, like a real keyboard (password managers
 // do the same): autocomplete widgets, masks and dependent fields react as they would to a human.
 // `paste`: in one go, whatever the length. `force`: focus events sent even if the page has the focus.
-export async function typeText(el, value, { blur = true, paste = false, force = false } = {}) {
+// `keys`: always key by key (search boxes of suggestion lists).
+export async function typeText(el, value, { blur = true, paste = false, force = false, keys = false } = {}) {
   if (isEditable(el)) return typeEditable(el, value, { force });
   enter(el, { force });
   fire(el, "focus");
@@ -17,7 +31,7 @@ export async function typeText(el, value, { blur = true, paste = false, force = 
     setNativeValue(el, "");
     inputEvent(el, "input", null, "deleteContentBackward");
   }
-  if (paste || value.length > TYPE_MAX_LENGTH) {
+  if (paste || value.length > TYPE_MAX_LENGTH || (!keys && !reactsToKeys(el))) {
     inputEvent(el, "beforeinput", value, "insertFromPaste");
     setNativeValue(el, value);
     inputEvent(el, "input", value, "insertFromPaste");
@@ -91,7 +105,8 @@ export const textDriver = {
 
   async write(entry) {
     if (entry.value === null) return false;
-    await typeText(entry.field.element, entry.value);
+    // Postcode and city drive other fields (region list, address suggestions): key by key.
+    await typeText(entry.field.element, entry.value, { keys: /^address\.(postalCode|city)$/.test(entry.profileKey ?? "") });
     return true;
   },
 

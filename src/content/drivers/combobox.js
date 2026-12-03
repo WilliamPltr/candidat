@@ -30,6 +30,9 @@ function comboboxList(el) {
 
 // "No Items.", "Aucun résultat": a message shown as an option.
 const NO_RESULT = /^(no (items?|results?|matches|options)|nothing found|aucun|aucune)\b/i;
+// A list still asking the server ("Loading...", "Searching..."): its answer is on the way.
+const LOADING = /^(loading|searching|chargement|recherche en cours)\b/i;
+const loadingList = (el) => { const list = comboboxList(el); return Boolean(list) && !list.querySelector(OPTION_SELECTOR) && LOADING.test(list.textContent.trim()); };
 const listSignature = (el) => [...(comboboxList(el)?.querySelectorAll(OPTION_SELECTOR) ?? [])].map((o) => o.textContent.trim()).join("|");
 
 // Suggestions once they stop changing. `previous`: the list shown before the search, still on
@@ -152,12 +155,15 @@ export async function fillCombobox(el, terms, exclude = [], { short = true, choi
   if (el.readOnly) { close(el); return false; }
   // `short: false` (one skill among many, in a box that may take free text): one clean name only.
   const queries = short ? comboboxQueries(terms) : [[terms[0], 0]];
-  for (const [term, rank] of queries) {
+  // A name no list holds (a small school) must not cost ten searches: a few seconds at most.
+  const deadline = Date.now() + 5000;
+  for (const [i, [term, rank]] of queries.entries()) {
+    if (i >= 2 && Date.now() > deadline) break;
     const allowed = terms.slice(0, rank + 1);
     el.focus?.();
     mouse(el, "click");
     const before = listSignature(el);
-    await typeText(el, term, { blur: false });
+    await typeText(el, term, { blur: false, keys: true });
     const pick = (options) => {
       const texts = options.map(o => o.textContent.trim());
       return choice ? chooseOption(texts, { ...choice, candidates: allowed })
@@ -165,6 +171,11 @@ export async function fillCombobox(el, terms, exclude = [], { short = true, choi
     };
     // Lists that filter while typing answer at once; those that search on Enter never do.
     let options = await comboboxOptions(el, { timeoutMs: 400, previous: before || null });
+    // Lists that search on the server show "Loading..." first: wait for their answer.
+    if (!options.length && loadingList(el)) {
+      await waitUntil(() => !loadingList(el), 3000);
+      options = await comboboxOptions(el, { timeoutMs: 600, previous: before || null });
+    }
     let index = pick(options);
     let text = index >= 0 ? options[index].textContent.trim() : null;
     if (text && (await clickSuggestion(el, text))) {
@@ -174,6 +185,12 @@ export async function fillCombobox(el, terms, exclude = [], { short = true, choi
     // React selects filter as we type; Enter accepts their highlighted option rather than
     // launching a search. Never press it merely because none of the results matched.
     if (!el.closest('[data-automation-id="multiSelectContainer"]') && comboboxSelections(el) !== null) continue;
+    // A list that already answered the typed text (fresh suggestions, none fitting) filters as we
+    // type: Enter would only accept its highlighted line. Only Workday prompts search on Enter.
+    const workday = Boolean(el.closest("[data-automation-id]"));
+    if (!workday && options.length && listSignature(el) !== before) continue;
+    // A box that suggests while typing (aria-autocomplete) and found nothing: Enter would find no more.
+    if (!workday && el.getAttribute("aria-autocomplete") === "list" && !options.length && !loadingList(el)) continue;
     // Prompts that search on Enter (Workday): when nothing shown matches or the click did not
     // take (a list shown while typing, or the previous search's results), validate the typed
     // text and choose in the fresh results.
@@ -206,7 +223,7 @@ export async function fillCombobox(el, terms, exclude = [], { short = true, choi
   }
   // Nothing matched: put back what was there rather than leave a typed text no list accepts.
   if (el.value !== initial) {
-    await typeText(el, initial, { blur: false });
+    await typeText(el, initial, { blur: false, keys: true });
     const options = initial ? await comboboxOptions(el, { timeoutMs: 1500 }) : [];
     const index = bestMatch(options.map((o) => o.textContent.trim()), [initial]);
     if (index >= 0) mouse(options[index], "click");

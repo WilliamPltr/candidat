@@ -1042,7 +1042,14 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
     }
   }
   // "... If not, write N/A": the form says what an empty answer looks like.
-  if (first === false && /\b(n\/a|not applicable|non applicable)\b/i.test(field.label)) entry.value = "N/A";
+  // "If you were referred by an employee, please give their name": a name, not a yes/no.
+  const asksName = typeof first === "boolean" && field.kind !== "checkbox" && /\b(their|his|her|the employee s|the person s|full)? ?names?\b|\bwho\b|\bnom\b|\bqui\b/.test(normalizeText(field.label));
+  if (asksName && first === true) {
+    entry.status = "unknown";
+    entry.note = "name-not-in-profile";
+    return entry;
+  }
+  if (first === false && (asksName || /\b(n\/a|not applicable|non applicable)\b/i.test(field.label))) entry.value = /^fr/i.test(field.lang ?? "") || /\bnom\b/.test(normalizeText(field.label)) ? "Non" : "N/A";
   else if (typeof first === "boolean") entry.value = first ? "Yes" : "No";
   else entry.value = String(first);
   entry.value = fitLength(entry.value, resolved.key, field.maxLength, entry.phoneCountryCode);
@@ -1176,7 +1183,8 @@ export function planFill(fields, profile, { overwrite = false, jobRegion = null,
         const slot = `${resolved.key}|${datePartAsked(field.label, field.name) ?? ""}|${degreeCategory}`;
         const seen = counts.get(slot) ?? 0;
         // "Other Subject / Major", "Please specify": the free-text detail of the field above, same block.
-        const detail = /^(other|autre)\b|\bif other\b|\bplease specify\b|\bprecisez\b/i.test(normalizeText(field.label));
+        // "If you have selected 'Other' from the options above...", "the specific name of your degree course".
+        const detail = /^(other|autre)\b|\bif other\b|\bplease specify\b|\bprecisez\b|\b(selected|chose|chosen|choose|picked|answered) (an )?other\b|\bnot (in|on) the list\b|\bspecific (name|title)\b|\bn est pas (dans|sur) la liste\b/i.test(normalizeText(field.label));
         if (resolved.numbered) lastBlock.set(list, n);
         else if (detail) n = Math.max(n, seen, lastBlock.get(list) ?? 1);
         else n = Math.max(n, seen + 1, lastBlock.get(list) ?? 1);

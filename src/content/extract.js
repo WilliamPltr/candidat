@@ -216,6 +216,13 @@ function labelFor(el) {
     const byFor = labels.find((l) => el.id && l.htmlFor === el.id) ?? labels.find((l) => name && l.htmlFor === name);
     if (byFor) return textWithoutControls(byFor);
   }
+  // <label for> pointing at a wrapper rather than a control (Ashby's "Start Date" over a month and
+  // a year list): the label of every control inside it.
+  for (let node = el.parentElement, depth = 0; node && depth < 3; node = node.parentElement, depth++) {
+    if (!node.id || node.matches(FIELD_SELECTOR)) continue;
+    const byFor = [...root.querySelectorAll("label[for]")].find((l) => l.htmlFor === node.id);
+    if (byFor) return textWithoutControls(byFor);
+  }
   const wrapping = el.closest("label");
   if (wrapping) {
     const title = wrapping.querySelector(".application-label");
@@ -404,11 +411,24 @@ function describe(el, kind) {
   return base;
 }
 
+const MONTH_NAMES = /^(jan|feb|fev|fév|mar|apr|avr|may|mai|jun|juin|jul|juil|aug|aou|aoû|sep|oct|nov|dec|déc)/i;
+function datePartOfList(el, options) {
+  const prompt = squash([...el.options].find(isPlaceholderOption)?.textContent ?? "");
+  const named = /^(month|mois|year|annee|année|day|jour)\b/i.exec(prompt)?.[1].toLowerCase();
+  if (named) return { mois: "month", annee: "year", "année": "year", jour: "day" }[named] ?? named;
+  if (options.length >= 5 && options.every((o) => /^(19|20)\d\d$/.test(o))) return "year";
+  if (options.length >= 6 && options.length <= 12 && options.every((o) => MONTH_NAMES.test(o))) return "month";
+  return null;
+}
+
 function describeSelect(el) {
   const field = describe(el, "select");
   const real = [...el.options].filter((o) => !isPlaceholderOption(o));
   field.options = real.map((o) => clean(o.textContent));
   field.optionEls = real;
+  // A list holding one part of a date, labelled by the whole date ("Start Date": month, then year).
+  const part = datePartOfList(el, field.options);
+  if (part && field.label && !/\b(month|year|day|mois|annee|année|jour)\b/i.test(field.label)) field.label = `${field.label} (${part})`;
   const selected = el.selectedOptions[0];
   field.currentValue = selected && !isPlaceholderOption(selected) ? clean(selected.textContent) : null;
   // Select2 widget: its options may only come from a search (AJAX), see drivers/select2.js.

@@ -71,7 +71,7 @@ export const RULES = [
   { key: "answers.namePronunciation", patterns: [/\bpronounc/, /\bprononc/] },
   { key: "identity.firstName", patterns: [/\bpreferred (first )?name\b/, /\bfirst name\b/, /\bgiven name/, /\bforename\b/, /\bprenom\b/, /^first$/] },
   { key: "identity.lastName", not: /\b(second|2nd|deuxieme|other|former|maiden|birth)\b|\bnom de naissance\b/, patterns: [/\blast name\b/, /\bsurname\b/, /\bfamily name\b/, /\bnom de famille\b/, /^nom$/, /^last$/] },
-  { key: "identity.fullName", patterns: [/^(your |candidate )?(full |legal )?name$/, /\bfull name\b/, /\bnom complet\b/, /\bnom et prenom\b/, /\bprenom et nom\b/] },
+  { key: "identity.fullName", patterns: [/^(your |candidate )?(full )?(legal )?name$/, /^(full )?legal name( \(as (on|in) (your )?(passport|id)\))?$/, /\bfull name\b/, /\bnom complet\b/, /\bnom et prenom\b/, /\bprenom et nom\b/] },
   { key: "identity.schoolEmail", kinds: ["text", "email", "textarea"], patterns: [/\b(university|school|student|academic|college|campus|ecole|etudiant|universitaire)\b.*\b(e ?mail|courriel|adresse mail)\b/, /\b(e ?mail|courriel)\b.*\b(universit\w*|scolaire|etudiant|ecole)\b/] },
   { key: "identity.email", not: SECONDARY, patterns: [/\be ?mail\b/, /\bcourriel\b/, /\badresse mail\b/, /^mail$/] },
   { key: "identity.phone", not: PHONE_NOT, patterns: [/\bphone\b/, /\btelephone\b/, /^mobile$/, /\bmobile (phone|number)\b/, /\bportable\b/, /\bcell\b/, /^tel$/, /\bnumero de tel/] },
