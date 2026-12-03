@@ -19,3 +19,6 @@ fixtures/*_files/
 # Local working notes
 notes/
 CLAUDE.md
+.venv/
+__pycache__/
+*.pyc

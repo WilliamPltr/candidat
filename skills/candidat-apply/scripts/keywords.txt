@@ -1,0 +1,114 @@
+# Skills and terms an ATS or a recruiter searches for in finance, data and tech internships.
+# One term per line; aliases after "|" count as the same term (first one is the name shown).
+# Lines starting with # are comments. Matching ignores case and accents, on whole words.
+
+# --- Finance: corporate and investment banking
+M&A|mergers and acquisitions|fusions acquisitions|fusions-acquisitions
+ECM|equity capital markets
+DCM|debt capital markets
+leveraged finance|LevFin|financement d'acquisition
+capital markets|marches de capitaux
+investment banking|banque d'affaires|banque d'investissement
+corporate finance|finance d'entreprise
+financial modeling|financial modelling|modelisation financiere|financial models|financial model
+valuation|valorisation|valuations
+DCF|discounted cash flow
+LBO|leveraged buyout
+comparable companies|trading comparables|comparables boursiers|comps
+precedent transactions|transactions comparables
+due diligence
+pitch book|pitchbook|pitch materials
+financial statements|etats financiers
+accounting|comptabilite|financial accounting
+IFRS
+US GAAP|GAAP
+credit analysis|analyse credit|credit applications|credit risk
+risk management|gestion des risques
+market risk|risque de marche
+counterparty risk|risque de contrepartie
+private equity|capital investissement
+venture capital|capital risque
+asset management|gestion d'actifs
+wealth management|gestion de fortune|private banking|banque privee
+portfolio management|gestion de portefeuille
+equity research|analyse financiere
+fixed income|taux|obligataire|bonds|bond|obligations
+derivatives|derives|produits derives
+options|option pricing
+structured products|produits structures
+securitization|securitisation|titrisation|securitized products|ABS
+sales and trading|sales & trading|trading
+quantitative analysis|quantitative|quant|analyse quantitative
+financial analysis|analyse financiere
+economics|economie|econometrics|econometrie
+macroeconomics|macroeconomie
+stochastic|stochastic processes|calcul stochastique
+statistics|statistiques|statistical
+probability|probabilites
+optimization|optimisation
+SSA|supranationals|sovereigns
+syndicate|syndication
+origination
+middle office
+front office
+back office
+compliance|conformite
+KYC
+ESG|sustainable finance|finance durable
+fintech
+treasury|tresorerie
+FP&A|financial planning|controle de gestion|controlling|budgeting|budget
+audit
+transaction services
+restructuring|restructuration
+real estate|immobilier
+infrastructure
+
+# --- Tools
+Excel|Microsoft Excel|MS Excel
+VBA|macros
+PowerPoint|Microsoft PowerPoint
+Bloomberg|Bloomberg Terminal
+FactSet
+Capital IQ|CapIQ|S&P Capital IQ
+Refinitiv|Eikon|Reuters
+Dealogic
+Python
+pandas
+NumPy
+SQL
+R
+MATLAB
+C++
+Java
+JavaScript
+Tableau
+Power BI|PowerBI
+Git|GitHub
+machine learning|apprentissage automatique|ML
+deep learning|neural networks|reseaux de neurones
+data science|science des donnees
+data analysis|analyse de donnees|data analytics
+data visualization|data visualisation|visualisation de donnees
+automation|automatisation|automating|automated
+LLM|large language models|generative AI|GenAI|IA generative
+artificial intelligence|intelligence artificielle|AI|IA
+
+# --- Languages
+English|anglais
+French|francais
+Spanish|espagnol
+German|allemand
+Italian|italien
+Mandarin|chinois
+Arabic|arabe
+
+# --- Soft skills recruiters search for (shown, never invented)
+teamwork|team player|travail en equipe
+communication
+leadership
+attention to detail|rigueur|detail-oriented|detail oriented
+analytical|analytical skills|esprit d'analyse|analyse
+problem solving|resolution de problemes
+client coverage|client relationship|relation client|client-facing
+entrepreneurship|entrepreneuriat|entrepreneurial
