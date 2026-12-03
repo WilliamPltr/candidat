@@ -1,0 +1,69 @@
+% Fictitious master CV for the candidat-apply skill's examples and tests. Every name, school, company and
+% number in it is invented. A real master CV lives outside the repository (your job-search folder, cv/).
+% !TEX program = xelatex
+\documentclass[11pt]{article}
+\usepackage[a4paper,top=1.4cm,bottom=1.3cm,left=1.6cm,right=1.6cm]{geometry}
+\usepackage{fontspec}
+% TeX Gyre Termes by file name (TeX Live and Tectonic both ship it). No common ligatures: an ATS searching
+% "financial" must not meet the single glyph "ﬁ".
+\setmainfont{texgyretermes}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold, ItalicFont=*-italic,
+  BoldItalicFont=*-bolditalic, Ligatures={NoCommon}]
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlist[itemize]{leftmargin=1.1em,itemsep=1pt,topsep=2pt,parsep=0pt,label=\textbullet}
+\titleformat{\section}{\large\bfseries\uppercase}{}{0pt}{}[\vspace{-0.6em}\rule{\linewidth}{0.4pt}]
+\titlespacing*{\section}{0pt}{8pt}{4pt}
+
+% \cventry{Organisation}{Place}{Title}{Dates}
+\newcommand{\cventry}[4]{\textbf{#1} \hfill #2\\\textit{#3} \hfill #4\par}
+\newcommand{\cvsection}[1]{\section*{#1}}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Alex Martin}\\[3pt]
+  Paris, France \textbar{} +33 6 00 00 00 00 \textbar{} \href{mailto:alex.martin@example.com}{alex.martin@example.com} \textbar{}
+  \href{https://www.linkedin.com/in/alex-martin-example/}{linkedin.com/in/alex-martin-example}
+\end{center}
+
+\cvsection{Education}
+\cventry{École Alpha \& Beta Business School}{Paris, France}{Bachelor of Science in Data and Management}{Sep 2023 -- Jun 2027}
+\begin{itemize}
+  \item Coursework: corporate finance, econometrics, machine learning, financial accounting, valuation.
+  \item Treasurer of the Finance Society: budget of 12,000 EUR, 40 members, two conferences a year.
+\end{itemize}
+\cventry{Universidad Ejemplo}{Madrid, Spain}{Exchange semester in Economics}{Mar 2026 -- Jul 2026}
+\cventry{Lycée Exemple}{Paris, France}{Baccalauréat général, mention Très bien}{Jul 2023}
+
+\cvsection{Experience}
+\cventry{Acme Bank}{Paris, France}{M\&A Analyst Intern}{Jun 2025 -- Dec 2025}
+\begin{itemize}
+  \item Built valuation models (DCF, trading comparables) for three mid-cap sell-side mandates.
+  \item Drafted 25 pages of pitch materials and teasers for industrial and consumer clients.
+  \item Screened 150 potential buyers and kept the long list up to date for the deal team.
+\end{itemize}
+\cventry{Example Capital}{Paris, France}{Investment Analyst Intern}{Jun 2024 -- Aug 2024}
+\begin{itemize}
+  \item Analysed 40 growth-stage companies in software and fintech for a 50 million EUR fund.
+  \item Wrote two investment memos presented to the investment committee.
+\end{itemize}
+\cventry{Café Exemple}{Paris, France}{Shift Supervisor (part-time)}{Sep 2023 -- May 2024}
+\begin{itemize}
+  \item Ran weekend shifts for a team of four and handled the cash count at closing.
+\end{itemize}
+
+\cvsection{Projects}
+\cventry{Portfolio backtester}{Personal project}{Python, pandas}{2025}
+\begin{itemize}
+  \item Wrote a backtester for monthly-rebalanced equity portfolios over 20 years of daily prices.
+\end{itemize}
+
+\cvsection{Skills and languages}
+\textbf{Technical:} Python (pandas, scikit-learn), SQL, Excel (VBA), PowerPoint, Bloomberg\par
+\textbf{Languages:} French (native), English (C1, TOEFL 108), Spanish (B2)\par
+\textbf{Interests:} chess (club competitions), long-distance running, jazz piano\par
+
+\end{document}

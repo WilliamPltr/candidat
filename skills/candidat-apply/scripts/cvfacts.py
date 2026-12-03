@@ -26,7 +26,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cvlib import Resume, emit, fold, parse_resume, plain, split_document
 
-NUMBER = re.compile(r"[€$£]?\d[\d,.\s]*(?:\d)?(?:%|\s?%|[kKmMbB]n?\b|x\b|st|nd|rd|th|h)?(?:/\d+[\w]*)?")
+# A number, with its unit or magnitude ("30%", "2 billion", "12k"). Digits glued to letters are names, not
+# numbers: a language level (B2), a quarter (Q3), a model (A320).
+NUMBER = re.compile(r"(?<![A-Za-z])[€$£]?\d[\d,.\s]*(?:\d)?(?:%|\s?%|\s?(?:thousand|million|billion|trillion|milliers?|millions?|milliards?)\b|[kKmMbB]n?\b|x\b|st|nd|rd|th|h)?(?:/\d+[\w]*)?")
+# Numbers written as words count too ("three deals" must not become "five deals"). "One"/"un" is too common.
+NUMBER_WORDS = set("two three four five six seven eight nine ten eleven twelve fifteen twenty thirty forty fifty hundred dozen dozens hundreds thousands "
+                   "deux trois quatre cinq six sept huit neuf dix onze douze quinze vingt trente quarante cinquante cent centaine centaines dizaine dizaines".split())
 ACRONYM = re.compile(r"\b[A-Z][A-Z0-9&+]{1,}[a-z]?\b")
 CAPWORD = re.compile(r"\b[A-ZÀ-Ö][a-zà-öø-ÿ]+(?:[A-Z][a-z]+)*\b")
 COMMON_CAPS = set(
@@ -46,7 +51,7 @@ def norm_number(tok: str) -> str:
 
 
 def numbers(text: str) -> set[str]:
-    out = set()
+    out = {w for w in re.findall(r"[a-z]+", fold(text)) if w in NUMBER_WORDS}
     for m in NUMBER.finditer(text):
         tok = norm_number(m.group(0))
         if re.search(r"\d", tok):

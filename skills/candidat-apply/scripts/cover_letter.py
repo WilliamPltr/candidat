@@ -30,6 +30,7 @@ from cvlib import emit, fold
 
 FR_MONTHS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
 EN_MONTHS = "January February March April May June July August September October November December".split()
+GREETING = re.compile(r"^(dear|madame|monsieur|hello|bonjour|to the|to whom)\b")
 STOCK_OPENINGS = re.compile(
     r"^(dear [^\n]*\n+)?\s*(i am writing to|i'm writing to|i am excited|i'm excited|i am thrilled|i am applying|i'm applying|"
     r"i would like to apply|please accept|it is with great|je me permets|par la presente|actuellement (etudiant|en)|"
@@ -159,10 +160,11 @@ def check_text(text: str, company: str, role: str, max_words: int, lang: str) ->
     if rw and not any(w in fold(text) for w in rw):
         review.append(f"The letter never names the role ({role}).")
     paras = [p for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
-    first = "\n".join(paras[:2])
-    if STOCK_OPENINGS.search(fold(first)):
+    # The first paragraph after the greeting (fold() joins lines, so the greeting is skipped here).
+    opening = next((p for p in paras if not GREETING.match(fold(p))), "")
+    if STOCK_OPENINGS.search(fold(opening)):
         fix.append("Stock opening ('I am writing to', 'Je me permets'...): open with something specific from the posting and the work that connects to it.")
-    if not re.match(r"^(dear|madame|monsieur|hello|bonjour|to the)", fold(paras[0]) if paras else ""):
+    if not GREETING.match(fold(paras[0]) if paras else ""):
         review.append("No greeting line at the top (Dear ... / Madame, Monsieur,).")
     if not re.search(r"(sincerely|best regards|kind regards|yours|cordialement|salutations|respectueusement|veuillez agreer)", fold(text)):
         review.append("No sign-off at the end.")

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import os
 import re
 import shutil
@@ -38,7 +39,9 @@ FOLLOW_UP_DAYS = 10
 
 @contextlib.contextmanager
 def locked(path: Path):
-    lock = Path(tempfile.gettempdir()) / f"candidat-tracker-{abs(hash(str(path.resolve())))}.lock"
+    # hashlib, not hash(): str hashes change from one Python process to the next.
+    key = hashlib.sha1(str(path.resolve()).encode()).hexdigest()[:16]
+    lock = Path(tempfile.gettempdir()) / f"candidat-tracker-{key}.lock"
     with open(lock, "w") as f:
         try:
             import fcntl
@@ -188,11 +191,13 @@ def cmd_summary(a) -> None:
     _, ws = load(a.tracker)
     rs = rows(ws)
     today = date.today().isoformat()
+    week_ago = date.fromordinal(date.today().toordinal() - 6).isoformat()
     emit({
         "total": len(rs),
         "by_status": {s: sum(r["status"] == s for r in rs) for s in STATUSES if any(r["status"] == s for r in rs)},
         "follow_up_due": [{"id": r["id"], "company": r["company"], "role": r["role"]} for r in rs if r["status"] == "Submitted" and r["follow_up"] and str(r["follow_up"]) <= today],
         "needs_you": [{"id": r["id"], "company": r["company"], "next_step": r["next_step"]} for r in rs if r["status"] == "Needs you"],
+        "last_7_days": {s: n for s in STATUSES if (n := sum(r["status"] == s and str(r["date"]) >= week_ago for r in rs))},
     })
 
 

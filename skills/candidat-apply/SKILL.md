@@ -60,7 +60,7 @@ joining PDFs. LaTeX: Tectonic (one file, `brew install tectonic` on a Mac) or a 
 | `cvcheck.py <tex> --master M --out PDF --posting J --name N [--docx]` | builds the tailored CV and prints only what needs attention (`fix`, `review`) |
 | `cover_letter.py <txt> --profile P --master M --company C --role R --out PDF` | lays out and checks a cover letter |
 | `tracker.py add|update|find|summary|today` | the tracker |
-| `queue.py tidy|pick|done` | jobs.txt |
+| `queue.py add|pick|done|list` | jobs.txt |
 
 They print JSON. Read `fix` and `review`; never pass their output to the user as is.
 
