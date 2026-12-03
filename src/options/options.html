@@ -68,6 +68,17 @@
         </div>
       </section>
 
+      <section class="box box--accent" aria-labelledby="bridge-title">
+        <h2 class="box__title" id="bridge-title">Pilotage par Claude</h2>
+        <p class="small">Affiche le panneau Candidat en bas à droite des sites de candidature : « Remplir avec Candidat », CV et lettre propres à la candidature, rapport texte et « Étape suivante vérifiée ». Claude in Chrome s'en sert ; toi aussi. L'extension ne clique jamais sur un bouton d'envoi.</p>
+        <div class="field stack"><label for="bridge-hosts">Autres sites (un par ligne, par ex. careers.exemple.com)</label><textarea class="input" id="bridge-hosts" rows="3" spellcheck="false"></textarea></div>
+        <div class="actions">
+          <span class="small" id="bridge-status" role="status" aria-live="polite"></span>
+          <button type="button" class="btn" id="bridge-off" hidden>Désactiver</button>
+          <button type="button" class="btn default" id="bridge-on">Activer</button>
+        </div>
+      </section>
+
       <section class="box" aria-labelledby="dev-title">
         <h2 class="box__title" id="dev-title">Pilotage de développement</h2>
         <p class="small">Facultatif, désactivé par défaut. Permet à un script de développement (<code>npm run dev:fill</code>) de lancer « Remplir » sur un onglet sans ouvrir le popup. Il faut donner à l'extension l'accès à toutes les pages ; elle ne remplit que sur ordre d'une de ses propres pages, et ne clique jamais sur un bouton d'envoi.</p>

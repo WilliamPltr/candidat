@@ -14,6 +14,7 @@ import { startLearning, learnPage as learnAnswers } from "./learn.js";
 import { family, learnable, makeRecord } from "../shared/memory.js";
 import { memoryQuestion } from "./match.js";
 import { MSG } from "../shared/messages.js";
+import { guardedNext, reportText } from "./next-step.js";
 
 // Summary of the last fill (labels and statuses, no values), embedded in page snapshots
 // so the analysis of a saved fixture knows what actually happened in Firefox.
@@ -38,7 +39,7 @@ function traceStep(pass, entry, changed) {
     // outcome: kept (the page holds it), unverified (written, not kept), none (nothing written).
     const outcome = changed ? "kept" : entry.unverified ? "unverified" : "none";
     const listed = entry.listed?.length ? entry.listed : undefined;
-    console.info(`[candidat-trace] ${JSON.stringify({ what: "step", pass, label: f.label?.slice(0, 80), kind: f.kind, key: entry.profileKey, note: entry.note, driver: entry.driver, outcome, listed })}`);
+    console.info(`[candidat-trace] ${JSON.stringify({ what: "step", t: Math.round(performance.now()), pass, label: f.label?.slice(0, 80), kind: f.kind, key: entry.profileKey, note: entry.note, driver: entry.driver, outcome, listed })}`);
   } catch {}
 }
 
@@ -410,4 +411,27 @@ export function capturePage() {
   // The plan entries hold page elements: only the summary goes into the snapshot.
   const { entries, ...summary } = lastRun ?? {};
   return captureSnapshot(lastRun ? summary : null);
+}
+
+// --- Driven by Claude (src/bridge/bridge.js): plain-text report and guarded next step ---
+// The fill whose fields to check were confirmed ("Champs vérifiés"), by its time stamp.
+let acknowledged = null;
+
+export function bridgeReport({ step = 1, cv = null, note = null } = {}) {
+  return reportText({ run: lastRun, acknowledged, step, cv, note });
+}
+
+export function bridgeAck({ step = 1, cv = null } = {}) {
+  acknowledged = lastRun?.at ?? null;
+  return reportText({ run: lastRun, acknowledged, step, cv, note: lastRun ? "Champs à vérifier confirmés." : null });
+}
+
+export function bridgeNext({ step = 1, cv = null } = {}) {
+  const result = guardedNext({ run: lastRun, acknowledged });
+  if (!result.moved) return { moved: false, text: reportText({ run: lastRun, acknowledged, step, cv }) };
+  // The page changes: what was filled belongs to the previous step.
+  lastRun = null;
+  acknowledged = null;
+  const time = new Date().toTimeString().slice(0, 5);
+  return { moved: true, text: `CANDIDAT RAPPORT · étape ${step + 1} · ${time}\nÉtape suivante : clic sur « ${result.label} ». Attendre la nouvelle page, puis « Remplir avec Candidat ».` };
 }

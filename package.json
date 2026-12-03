@@ -19,7 +19,9 @@
     "build:chromium": "node scripts/build-chromium.js",
     "test:chromium": "node --test tests/browser/*.test.js",
     "test:firefox": "node scripts/firefox/smoke.js",
-    "dev:chromium": "node scripts/chromium/run.js"
+    "dev:chromium": "node scripts/chromium/run.js",
+    "build:chrome": "node scripts/build-chromium.js --production",
+    "test:python": "python3 -m unittest discover -s tests/python"
   },
   "devDependencies": {
     "jsdom": "^29.1.1",

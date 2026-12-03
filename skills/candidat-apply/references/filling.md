@@ -8,7 +8,7 @@ before Candidat has run on the page: it is faster, cheaper and checks what the p
 ## The Candidat panel
 
 On application sites, Candidat shows a small panel at the bottom right of the page (the user turns it on once:
-extension options > Pilotage par Claude). Find it by its text:
+extension options > Pilotage par Claude > Activer; a site not in its list is added there). Find it by its text:
 
 - **Remplir avec Candidat**: fills the current page and writes the report.
 - **CV pour cette candidature** / **Lettre pour cette candidature**: plain file boxes. Upload this job's tailored CV and
@@ -17,10 +17,14 @@ extension options > Pilotage par Claude). Find it by its text:
   attaches the CV stored in its options, which is the master: never send that for a tailored application.
 - **Champs vérifiés**: you have looked at every field the report lists under "À VÉRIFIER" and corrected what was wrong.
 - **Étape suivante vérifiée**: goes to the next step of a multi-page form, only if the page is complete (below).
-- **Rapport**: plain text under the buttons. Read it with your page-text tool after each click (it is also copied
-  inside the form, so a page-text read of the form finds it).
+- **Rapport**: plain text under the buttons (element `#candidat-rapport`). Read it with your page-text tool after each
+  click; it is part of the page's text.
 
-The report:
+No panel on the page: the site is not in Candidat's list, or Pilotage par Claude is off. Ask the user to add the site
+in the options (one line, the site's address) and reload the tab before anything is typed in it.
+
+The report (a line under the counts may name the job's zone or warn that the master CV was attached; an "ERREURS DE LA
+PAGE" section lists what the page shows as wrong):
 
 ```
 CANDIDAT RAPPORT · étape 2 · 14:03

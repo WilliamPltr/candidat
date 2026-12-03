@@ -11,5 +11,12 @@ export const MSG = {
   LLM_ANSWER: "LLM_ANSWER",
   NEXT_FIELD: "NEXT_FIELD",
   CHECK_ELIGIBILITY: "CHECK_ELIGIBILITY", // popup -> background (-> content script): can I apply here (visa)?
-  PROFILE_FROM_CV: "PROFILE_FROM_CV", // options -> background: profile values read from the stored CV     // popup -> background (-> content script): scroll to the next field to complete     // content script -> background: answer the questions left (background/llm.js)     // popup -> background (-> content script): remember every answer of the page
+  PROFILE_FROM_CV: "PROFILE_FROM_CV",
+  // Candidat panel on the page (src/bridge/bridge.js) -> background, driven by Claude in Chrome or the user.
+  BRIDGE_FILL: "BRIDGE_FILL",         // fill the form of this tab, answer with the plain-text report
+  BRIDGE_ACK: "BRIDGE_ACK",           // the fields "À vérifier" were checked
+  BRIDGE_NEXT: "BRIDGE_NEXT",         // guarded next step (content/next-step.js)
+  BRIDGE_DOCUMENT: "BRIDGE_DOCUMENT", // this application's CV or cover letter, for this tab only
+  BRIDGE_STATE: "BRIDGE_STATE",       // files given for this tab and last report (panel shown again)
+  BRIDGE_SYNC: "BRIDGE_SYNC",         // options -> background: register or remove the panel script // options -> background: profile values read from the stored CV     // popup -> background (-> content script): scroll to the next field to complete     // content script -> background: answer the questions left (background/llm.js)     // popup -> background (-> content script): remember every answer of the page
 };

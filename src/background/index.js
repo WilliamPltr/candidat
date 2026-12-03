@@ -4,6 +4,7 @@ import { STORAGE_KEYS, normalizeProfile, normalizeSettings, emptyProfile } from 
 import { fromExtensionPage } from "../shared/sender.js";
 import { MEMORY_KEY, normalizeMemory, mergeRecords } from "../shared/memory.js";
 import { answerFields, profileFromCv } from "./llm.js";
+import { BRIDGE_KEY, BRIDGE_SCRIPT_ID, bridgeOrigins } from "../shared/bridge-hosts.js";
 
 const CONTENT_ENTRY = "src/content/index.js";
 
@@ -125,6 +126,127 @@ async function saveFixture() {
   return { filename, kilobytes: Math.round(snapshot.html.length / 1024) };
 }
 
+// Fills the form of a tab (the frame holding it, or `frameId`). `documents`: files to attach instead
+// of the stored ones (this application's CV and letter, given in the Candidat panel).
+async function fillTab(tabId, frameId = null, { override = null } = {}) {
+  const profile = await loadProfile();
+  if (!profile) return { ok: false, error: "no-profile" };
+  const host = hostOf((await browser.tabs.get(tabId)).url);
+  const regions = await getJobRegions();
+  const remembered = host ? regions[host] : null;
+  const stored = (await browser.storage.local.get(STORAGE_KEYS.documents))[STORAGE_KEYS.documents] ?? null;
+  const documents = override ? { ...(stored ?? {}), ...override } : stored;
+  const memory = Object.values((await loadMemory()).records);
+  const frame = frameId === null ? await pickFrame(tabId) : { frameId };
+  lastFrame.set(tabId, frame.frameId);
+  // An event page is stopped after 30 seconds without an extension call; a long fill must not be.
+  const keepAlive = setInterval(() => browser.runtime.getPlatformInfo(), 10_000);
+  let report;
+  try {
+    report = await callContent("fillPage", { profile, overwrite: false,
+      jobRegion: remembered?.manual ? remembered.region : null,
+      fallbackJobRegion: remembered?.manual ? null : remembered?.region ?? null, documents, memory }, tabId, frame.frameId);
+  } finally {
+    clearInterval(keepAlive);
+  }
+  // Remember a zone found on the page for the next steps of this site (a choice made by hand wins).
+  if (host && report?.jobRegionDetected && !remembered?.manual) {
+    regions[host] = { region: report.jobRegionDetected, manual: false };
+    await browser.storage.local.set({ jobRegionByHost: regions });
+  }
+  return { ok: true, report: { ...report, jobRegionManual: Boolean(remembered?.manual), inFrame: frame.frameId > 0, frameNeedsAccess: frame.needsAccess ?? null } };
+}
+
+// --- Candidat panel (src/bridge/bridge.js) ---
+// Per tab: this application's files, the step number, the last report. Kept in session storage too,
+// since a Chrome service worker is stopped between clicks.
+const bridgeTabs = new Map();
+const sessionArea = browser.storage.session ?? null;
+async function tabState(tabId) {
+  if (!bridgeTabs.has(tabId)) {
+    const saved = sessionArea ? (await sessionArea.get(`bridge:${tabId}`))[`bridge:${tabId}`] : null;
+    bridgeTabs.set(tabId, saved ?? { documents: {}, step: 1, text: null });
+  }
+  return bridgeTabs.get(tabId);
+}
+async function saveTabState(tabId) {
+  if (sessionArea) await sessionArea.set({ [`bridge:${tabId}`]: bridgeTabs.get(tabId) }).catch(() => {});
+}
+browser.tabs.onRemoved?.addListener((tabId) => {
+  bridgeTabs.delete(tabId);
+  sessionArea?.remove(`bridge:${tabId}`).catch(() => {});
+});
+
+const DOCUMENT_KINDS = new Set(["cv", "coverLetter"]);
+async function bridge(message, sender) {
+  // Only the panel this extension put in a page (top frame of a tab) talks here.
+  if (sender?.id !== browser.runtime.id || !sender.tab || sender.frameId !== 0) return { ok: false, error: "page-unavailable" };
+  const tabId = sender.tab.id;
+  const state = await tabState(tabId);
+  const cv = state.documents.cv?.name ?? null;
+  const frame = lastFrame.get(tabId) ?? null;
+  let reply;
+  if (message.type === MSG.BRIDGE_STATE) {
+    return { ok: true, cv, coverLetter: state.documents.coverLetter?.name ?? null, text: state.text };
+  }
+  if (message.type === MSG.BRIDGE_DOCUMENT) {
+    if (!DOCUMENT_KINDS.has(message.kind) || typeof message.data !== "string" || message.data.length > 14_000_000) return { ok: false, error: "bad-file" };
+    state.documents[message.kind] = { name: String(message.name ?? "document.pdf").slice(0, 200), type: String(message.mime ?? "application/pdf"), data: message.data };
+    await saveTabState(tabId);
+    return { ok: true };
+  }
+  if (message.type === MSG.BRIDGE_FILL) {
+    const filled = await fillTab(tabId, null, { override: Object.keys(state.documents).length ? state.documents : null });
+    if (!filled.ok) return filled;
+    const r = filled.report;
+    const notes = [];
+    if (r.frameNeedsAccess) notes.push(`Formulaire dans un cadre de ${r.frameNeedsAccess} : autoriser ce site dans les options de Candidat.`);
+    if (r.jobRegion) notes.push(`Zone du poste : ${r.jobRegion}${r.jobRegionManual ? " (choisie à la main)" : ""}.`);
+    if (!cv) notes.push("CV joint : celui des options (aucun CV propre à cette candidature dans le panneau).");
+    reply = { text: await callContent("bridgeReport", { step: state.step, cv, note: notes.join(" ") || null }, tabId, lastFrame.get(tabId) ?? null) };
+  } else if (message.type === MSG.BRIDGE_ACK) {
+    reply = { text: await callContent("bridgeAck", { step: state.step, cv }, tabId, frame) };
+  } else if (message.type === MSG.BRIDGE_NEXT) {
+    const result = await callContent("bridgeNext", { step: state.step, cv }, tabId, frame);
+    if (result?.moved) state.step++;
+    reply = { moved: Boolean(result?.moved), text: result?.text };
+  } else return { ok: false, error: "unknown" };
+  state.text = reply.text ?? null;
+  await saveTabState(tabId);
+  return { ok: true, ...reply };
+}
+
+// Registers the panel on the application sites, or removes it, from the "Pilotage par Claude"
+// option. Called at start and when the option changes. Needs the sites' permission (asked by the
+// options page); without it, nothing is registered.
+async function syncBridge() {
+  if (!browser.scripting?.registerContentScripts) return { registered: false, reason: "unsupported" };
+  const settings = (await browser.storage.local.get(BRIDGE_KEY))[BRIDGE_KEY] ?? {};
+  const existing = await browser.scripting.getRegisteredContentScripts({ ids: [BRIDGE_SCRIPT_ID] }).catch(() => []);
+  const drop = () => (existing.length ? browser.scripting.unregisterContentScripts({ ids: [BRIDGE_SCRIPT_ID] }) : null);
+  if (!settings.enabled) {
+    await drop();
+    return { registered: false, reason: "off" };
+  }
+  const wanted = bridgeOrigins(settings.extraHosts ?? []);
+  const granted = [];
+  for (const origin of wanted) if (await browser.permissions.contains({ origins: [origin] })) granted.push(origin);
+  if (!granted.length) {
+    await drop();
+    return { registered: false, reason: "no-permission" };
+  }
+  // Chrome needs the promise-based "browser" namespace in the content script world too.
+  const js = BRIDGE_NEEDS_POLYFILL ? ["vendor/browser-polyfill.js", "src/bridge/bridge.js"] : ["src/bridge/bridge.js"];
+  // Already registered the same way (a service worker restarts often): leave it.
+  const same = existing[0] && JSON.stringify([...(existing[0].matches ?? [])].sort()) === JSON.stringify([...granted].sort())
+    && JSON.stringify(existing[0].js) === JSON.stringify(js);
+  if (same) return { registered: true, sites: granted.length, missing: wanted.length - granted.length };
+  await drop();
+  await browser.scripting.registerContentScripts([{ id: BRIDGE_SCRIPT_ID, matches: granted, js, runAt: "document_idle", allFrames: false, persistAcrossSessions: true }]);
+  return { registered: true, sites: granted.length, missing: wanted.length - granted.length };
+}
+const BRIDGE_NEEDS_POLYFILL = !browser.runtime.getURL("").startsWith("moz-extension://");
+
 async function handle(message, sender) {
   // Only a page of the extension may name the tab; from anything else the field is ignored.
   const named = Number.isInteger(message.tabId) && fromExtensionPage(sender?.url, browser.runtime.getURL(""));
@@ -134,32 +256,13 @@ async function handle(message, sender) {
   const namedFrame = named && Number.isInteger(message.frameId) && message.frameId >= 0 ? message.frameId : null;
   try {
     if (message.type === MSG.FILL_PAGE) {
-      const profile = await loadProfile();
-      if (!profile) return { ok: false, error: "no-profile" };
-      const host = hostOf(named ? (await browser.tabs.get(namedTab)).url : (await activeTab()).url);
-      const regions = await getJobRegions();
-      const remembered = host ? regions[host] : null;
-      const documents = (await browser.storage.local.get(STORAGE_KEYS.documents))[STORAGE_KEYS.documents] ?? null;
-      const memory = Object.values((await loadMemory()).records);
       const tabId = named ? namedTab : await activeTabId();
-      const frame = namedFrame === null ? await pickFrame(tabId) : { frameId: namedFrame };
-      lastFrame.set(tabId, frame.frameId);
-      // An event page is stopped after 30 seconds without an extension call; a long fill must not be.
-      const keepAlive = setInterval(() => browser.runtime.getPlatformInfo(), 10_000);
-      let report;
-      try {
-        report = await callContent("fillPage", { profile, overwrite: false,
-          jobRegion: remembered?.manual ? remembered.region : null,
-          fallbackJobRegion: remembered?.manual ? null : remembered?.region ?? null, documents, memory }, tabId, frame.frameId);
-      } finally {
-        clearInterval(keepAlive);
-      }
-      // Remember a zone found on the page for the next steps of this site (a choice made by hand wins).
-      if (host && report?.jobRegionDetected && !remembered?.manual) {
-        regions[host] = { region: report.jobRegionDetected, manual: false };
-        await browser.storage.local.set({ jobRegionByHost: regions });
-      }
-      return { ok: true, report: { ...report, jobRegionManual: Boolean(remembered?.manual), inFrame: frame.frameId > 0, frameNeedsAccess: frame.needsAccess ?? null } };
+      return await fillTab(tabId, namedFrame);
+    }
+    if (message.type?.startsWith?.("BRIDGE_") && message.type !== MSG.BRIDGE_SYNC) return await bridge(message, sender);
+    if (message.type === MSG.BRIDGE_SYNC) {
+      if (!fromExtensionPage(sender?.url, browser.runtime.getURL(""))) return { ok: false, error: "page-unavailable" };
+      return { ok: true, ...(await syncBridge()) };
     }
     if (message.type === MSG.GET_JOB_REGION) {
       const host = hostOf((await activeTab()).url);
@@ -223,6 +326,7 @@ async function handle(message, sender) {
 }
 
 browser.runtime.onMessage.addListener((message, sender) => handle(message, sender));
+syncBridge().catch((err) => console.warn("Candidat: panel registration", err));
 
 // Development trigger (see scripts/fill.js): when the user granted access to every page in the
 // options ("Pilotage de développement"), the options page is kept open in a background tab, since

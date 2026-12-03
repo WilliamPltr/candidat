@@ -2,6 +2,7 @@ import {
   TABS, PROVIDERS, STORAGE_KEYS, emptyItem, emptyProfile, normalizeProfile, normalizeSettings,
 } from "../shared/profile-schema.js";
 import { MSG } from "../shared/messages.js";
+import { BRIDGE_KEY, bridgeOrigins, originPattern } from "../shared/bridge-hosts.js";
 import { MEMORY_KEY, normalizeMemory } from "../shared/memory.js";
 
 const $ = (id) => document.getElementById(id);
@@ -230,6 +231,41 @@ async function importDocument(slot, file) {
   showDocNames(docs);
   say("docs-status", "Document enregistré.");
 }
+
+// --- Pilotage par Claude: the Candidat panel on application sites ---
+
+async function showBridge() {
+  const settings = (await browser.storage.local.get(BRIDGE_KEY))[BRIDGE_KEY] ?? {};
+  if (document.activeElement !== $("bridge-hosts")) $("bridge-hosts").value = (settings.extraHosts ?? []).join("\n");
+  const state = await browser.runtime.sendMessage({ type: MSG.BRIDGE_SYNC }).catch(() => null);
+  const text = !settings.enabled ? "Désactivé."
+    : state?.registered ? `Activé sur ${state.sites} sites${state.missing ? ` (${state.missing} sans autorisation)` : ""}.`
+      : state?.reason === "no-permission" ? "Autorisation des sites refusée." : state?.reason === "unsupported" ? "Navigateur trop ancien." : "Non actif.";
+  say("bridge-status", text);
+  $("bridge-on").textContent = settings.enabled ? "Mettre à jour" : "Activer";
+  $("bridge-off").hidden = !settings.enabled;
+}
+
+// permissions.request needs a user gesture: it is called straight from the click, before any await.
+$("bridge-on").addEventListener("click", async () => {
+  const lines = $("bridge-hosts").value.split(/\s+/).filter(Boolean);
+  const bad = lines.filter((l) => !originPattern(l));
+  if (bad.length) {
+    say("bridge-status", `Site non reconnu : ${bad[0]}`);
+    return;
+  }
+  const extraHosts = [...new Set(lines.map((l) => originPattern(l).slice(8, -2)))];
+  const granted = await browser.permissions.request({ origins: bridgeOrigins(extraHosts) }).catch(() => false);
+  await browser.storage.local.set({ [BRIDGE_KEY]: { enabled: true, extraHosts } });
+  if (!granted) say("bridge-status", "Autorisation refusée : le panneau ne s'affichera que sur les sites déjà autorisés.");
+  await showBridge();
+});
+$("bridge-off").addEventListener("click", async () => {
+  const settings = (await browser.storage.local.get(BRIDGE_KEY))[BRIDGE_KEY] ?? {};
+  await browser.storage.local.set({ [BRIDGE_KEY]: { ...settings, enabled: false } });
+  await showBridge();
+});
+showBridge();
 
 // --- Development trigger: access to every page, only on the user's click ---
 
