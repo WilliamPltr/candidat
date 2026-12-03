@@ -22,6 +22,12 @@ const DETAILS = /^(if (yes|so|applicable)|please (outline|list|provide|describe|
 
 export const RULES = [
   { kinds: [...CHOICE, "checkboxes"], key: "languages.named.level", patterns: [/\bproficiency in (the )?[a-z]+ language\b/] },
+  // "Please select your level of proficiency in Python": the level of a language, programming language
+  // or tool the profile names (match.js namedSkillLevel), on the list's own scale.
+  { kinds: [...CHOICE, "checkboxes"], key: "skills.named.level", not: /\b(years?|annees?|ans|months?|mois|degree|diplome|education|etudes|study|studies)\b/,
+    patterns: [/\b(proficiency|expertise|knowledge|skills?|competency|competence|familiarity|experience|fluency) (level )?(in|with|of|using) [a-z]/,
+      /\b(level|niveau) (of )?(proficiency|expertise|knowledge|competence|maitrise) (in|with|of|en|de|du|d) [a-z]/, /\bhow (would you |do you )?(rate|describe|assess|evaluate) your\b/,
+      /\bniveau (en|de maitrise (en|de|du|d)|d utilisation (de|du|d)|de connaissance (en|de|du|d)) [a-z]/] },
   { kinds: CHOICE, key: "availability.requestedStart", patterns: [/\bare you\b.*\bavailable\b.*\bstart\b.*\binternship\b/] },
   { kinds: CHOICE, key: "availability.commitment", patterns: [/\bcan you commit\b.*\binternship\b/] },
   { kinds: CHOICE, key: "answers.internshipFullTime", patterns: [/^can you commit full time\b/] },

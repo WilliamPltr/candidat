@@ -39,6 +39,59 @@ function levelCandidates(level, cefr) {
   return [...(word ? [word] : []), ...(family ? withFallback(family) : [])];
 }
 
+// Scales of level (languages, programming languages, tools): every option gets a rank from 0 (none)
+// to 4 (expert, native), the profile's level too, and the list's highest option not above the
+// profile's is chosen. "Advanced" -> "Full Proficiency" in No Experience / Basic / Intermediate / Full
+// Proficiency, "Advanced" in Beginner / Intermediate / Advanced / Expert, "Intermediate" in
+// Basic / Intermediate / Expert (expert is above advanced).
+const RANKS = [
+  [0, /^(no|none|nil|aucun|aucune|jamais|never|not at all|n a)$|\b(no|without) (experience|knowledge|proficiency|skills?)\b|\bnot (familiar|used|applicable)\b|\bpas de (connaissance|pratique)|\baucune (connaissance|experience|notion)/],
+  [4, /\b(expert|experts|native|mother tongue|bilingual|mastery|langue maternelle|natif|native or bilingual|c2)\b/],
+  [3, /\bfull (professional )?proficiency\b|\bfull professional\b|\bvery good\b|\bexcellent\b|\bhighly (proficient|skilled)\b/],
+  [1, /\b(basic|beginner|beginners|elementary|limited|novice|notions?|debutant|debutante|familiar|some knowledge|awareness|a1|a2|scolaire)\b/],
+  [2, /\b(intermediate|intermediaire|working|conversational|moderate|competent|good|bon|bonne|b1|b2|operationnel|operational)\b/],
+  [3, /\b(advanced|proficient|proficiency|fluent|strong|courant|avance|avancee|c1|high|skilled|maitrise)\b/],
+];
+export function levelRank(text) {
+  const t = normalizeText(text);
+  if (!t) return null;
+  for (const [rank, re] of RANKS) if (re.test(t)) return rank;
+  return null;
+}
+const CEFR_RANK = { a1: 1, a2: 1, b1: 2, b2: 2, c1: 3, c2: 4 };
+// The profile's level as a rank: its CEFR code first, then its word.
+export function profileRank(level, cefr) {
+  const code = isMissing(cefr) ? null : normalizeText(cefr);
+  if (code && code in CEFR_RANK) return CEFR_RANK[code];
+  return isMissing(level) ? null : levelRank(level);
+}
+// Index of the option for `target` on a scale, or -1 when the options are not a scale. Plain numbers
+// ("1" to "5") are read as an evenly spaced scale.
+export function scaleOption(texts, target, candidates = []) {
+  if (target === null || target === undefined) return -1;
+  let ranks = texts.map((t) => levelRank(t));
+  const ranked = ranks.filter((r) => r !== null);
+  if (new Set(ranked).size < 2) {
+    const numbers = texts.map((t) => (/^\s*\d+\s*$/.test(t) ? Number(t) : null));
+    const values = numbers.filter((n) => n !== null);
+    if (values.length < 3 || values.length < texts.filter((t) => normalizeText(t)).length - 1) return -1;
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const wanted = min + Math.round((target / 4) * (max - min));
+    return numbers.indexOf(wanted);
+  }
+  const top = Math.max(-1, ...ranks.filter((r) => r !== null && r <= target));
+  if (top < 0) return -1;
+  // Several options at that rank ("Avancé" and "Courant"): the profile's own word, else the later one
+  // (lists go up).
+  const ties = ranks.map((r, i) => (r === top ? i : -1)).filter((i) => i >= 0);
+  for (const c of candidates.map(normalizeText)) {
+    const hit = ties.find((i) => normalizeText(texts[i]) === c);
+    if (hit !== undefined) return hit;
+  }
+  return ties.at(-1);
+}
+
 // Company named in "Have you previously been employed by <Company>?", compared with the experiences.
 function previouslyEmployed(profile, label) {
   const m = /\b(?:by|for|at|with|chez|pour|par)\s+(.+?)(?:\?|$| in | as | before)/i.exec(label);
@@ -157,7 +210,12 @@ export function exactStudyChoice(text, candidates) {
 }
 
 // Index of the option to choose. Sources never get a traceable option, schools never an excluded one.
-export function chooseOption(texts, { key, candidates, boolean, ordered, exclude }) {
+export function chooseOption(texts, { key, candidates, boolean, ordered, exclude, scale = null }) {
+  // A level on a scale: by rank, unless the list holds CEFR codes (B1 and B2 share a rank).
+  if (scale !== null && !texts.some((t) => /^[abc][12]\b/i.test(String(t ?? "").trim()))) {
+    const index = scaleOption(texts.map((o) => (excluded(o, exclude) ? "" : o)), scale, candidates);
+    if (index >= 0) return index;
+  }
   const options = key === "answers.howDidYouHear"
     ? texts.map((o) => (TRACEABLE_SOURCE.test(normalizeText(o)) || /\b(university|college|campus|school)\b/.test(normalizeText(o)) && !candidates.some(c => /\b(university|college|campus|school)\b/.test(normalizeText(c))) ? "" : o))
     : texts.map((o) => (excluded(o, exclude) ? "" : o));
@@ -317,7 +375,31 @@ const EMPLOYMENT_TYPES = [
   [/\b(part time|temps partiel)\b/, ["Part time", "Part-time"]],
 ];
 
+// The level of the language, programming language or tool a question names ("level of proficiency
+// in Python"): from the profile's languages and programming entries. A skill listed without a level
+// has no answer.
+function namedSkillLevel(profile, label) {
+  const text = ` ${normalizeText(label)} `;
+  const named = (name) => {
+    const n = normalizeText(String(name ?? "").replace(/\s*\(.*?\)\s*/g, " "));
+    return n.length >= 1 && text.includes(` ${n} `) ? n.length : 0;
+  };
+  const found = [];
+  for (const e of profile.languages ?? []) {
+    const len = Math.max(...[e.language, ...(LANGUAGE_NAMES_FR[normalizeText(e.language)] ?? [])].map(named));
+    if (len) found.push({ len, value: e.level ?? e.cefr, cefr: e.cefr });
+  }
+  for (const e of profile.programming ?? []) {
+    const len = named(e.language);
+    if (len) found.push({ len, value: e.level, cefr: null });
+  }
+  // "C" and "R" only count as names when nothing longer is named.
+  const best = found.filter((f) => !isMissing(f.value)).sort((a, b) => b.len - a.len)[0];
+  return best ? { value: best.value, cefr: best.cefr, inferred: false } : { value: null, inferred: false };
+}
+
 function readValue(profile, key, jobRegion, field = null) {
+  if (key === "skills.named.level") return namedSkillLevel(profile, field?.label);
   if (key === "languages.named.level") {
     const named = /\bproficiency in (?:the )?([a-z]+) language\b/.exec(normalizeText(field?.label));
     const entry = named && (profile.languages ?? []).find(e => [e.language, ...(LANGUAGE_NAMES_FR[normalizeText(e.language)] ?? [])].some(name => normalizeText(name) === named[1]));
@@ -780,7 +862,16 @@ function buildCandidates(resolved, raw, field, profile, read, entry) {
   const dated = isDateKey(resolved.key) ? dateCandidates(Array.isArray(raw) ? raw[0] : raw, field.label, field.name) : null;
   let { candidates, boolean } = dated ? { candidates: dated, boolean: false } : toCandidates(raw);
   candidates = synonyms(resolved.key, candidates);
-  if (/^languages\[\d+\]\.level$/.test(resolved.key) || resolved.key === "languages.named.level") candidates = levelCandidates(raw, read.cefr ?? getByKey(profile, resolved.key.replace("level", "cefr")));
+  let scale = null;
+  if (/^languages\[\d+\]\.level$/.test(resolved.key) || resolved.key === "languages.named.level" || resolved.key === "skills.named.level") {
+    const cefr = read.cefr ?? (resolved.key.startsWith("languages[") ? getByKey(profile, resolved.key.replace("level", "cefr")) : null);
+    candidates = levelCandidates(raw, cefr);
+    scale = profileRank(raw, cefr);
+  }
+  if (/^programming\[\d+\]\.level$/.test(resolved.key)) {
+    candidates = [...candidates, ...levelCandidates(raw, null)];
+    scale = profileRank(raw, null);
+  }
   if (/^education\[\d+\]\.degree$/.test(resolved.key)) candidates = degreeCandidates(profile, resolved.key.replace(/\.degree$/, ""));
   const school = schoolChoice(profile, resolved.key);
   if (school) {
@@ -829,8 +920,8 @@ function buildCandidates(resolved, raw, field, profile, read, entry) {
   // next ("BSc" must find "BSc / BS" before the generic "BA" finds "BA").
   const ordered = resolved.key === "answers.howDidYouHear" || /^education\[\d+\]\.(degree|studyLevel|degreeStatus|field|gpaScale|school|jointSchool)$/.test(resolved.key)
     || /^(diversity\.|identity\.gender$|secondary\.)/.test(resolved.key) || resolved.key === "answers.dataSharing"
-    || /^languages\[\d+\]\.level$/.test(resolved.key) || resolved.key === "languages.named.level";
-  return { candidates, boolean, ordered };
+    || /^languages\[\d+\]\.level$/.test(resolved.key) || resolved.key === "languages.named.level" || resolved.key === "skills.named.level";
+  return { candidates, boolean, ordered, scale };
 }
 
 // Values the page already holds are often wrong: parsed from an old CV, or left by a previous
@@ -932,8 +1023,8 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
   }
 
   if (field.kind === "select" || field.kind === "radio" || field.kind === "listbox") {
-    const { candidates, boolean, ordered } = buildCandidates(resolved, raw, field, profile, read, entry);
-    const choice = { key: resolved.key, candidates, boolean, ordered, exclude: entry.exclude };
+    const { candidates, boolean, ordered, scale } = buildCandidates(resolved, raw, field, profile, read, entry);
+    const choice = { key: resolved.key, candidates, boolean, ordered, exclude: entry.exclude, scale };
     // List opened by a button (Workday): its options are only known once open, the list driver picks then.
     if (field.kind === "listbox") {
       entry.choice = choice;
@@ -956,7 +1047,7 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
   }
 
   if (field.kind === "checkboxes") {
-    if (resolved.key === "languages.named.level") {
+    if (resolved.key === "languages.named.level" || resolved.key === "skills.named.level") {
       const choice = buildCandidates(resolved, raw, field, profile, read, entry);
       const index = chooseOption(field.options, { key: resolved.key, ...choice });
       entry.optionIndexes = index >= 0 ? [index] : [];
@@ -1018,7 +1109,7 @@ function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
     // A joint name ("AlphaPolytechnique & Beta Business School"): each part can be the suggestion.
     if (!built.ordered) terms = [...terms, ...terms.flatMap((t) => t.split(/\s+(?:&|\/|\+|-|and|et)\s+/)).map((t) => t.trim())];
     terms = [...new Set(terms.filter(Boolean))];
-    entry.choice = { key: resolved.key, candidates: built.candidates, boolean: built.boolean, ordered: built.ordered, exclude: entry.exclude };
+    entry.choice = { key: resolved.key, candidates: built.candidates, boolean: built.boolean, ordered: built.ordered, exclude: entry.exclude, scale: built.scale };
     if (resolved.key === "identity.phoneCountryCode") {
       const country = getByKey(profile, "address.country");
       terms = [...terms, ...(isMissing(country) ? [] : [`${raw} (${country})`, country])];
