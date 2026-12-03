@@ -122,3 +122,13 @@ test('a required marker followed by screen-reader Required text remains mandator
 test('a current residence city question uses the city rather than an availability or region',()=>{
  const [e]=planFill([{fieldId:'city',kind:'text',label:'In which city do you live at the moment?',currentValue:null}],{address:{city:'Paris',region:'Île-de-France'}});assert.equal(e.profileKey,'address.city');assert.equal(e.value,'Paris');
 });
+
+test('office preferences: the first listed office is the top choice, the others are ticked as open to', () => {
+ const top={fieldId:'top',kind:'radio',label:'Please specify which office location is your top choice:',options:['London','New York','Singapore','Hong Kong'],currentValue:null,required:true};
+ const others={fieldId:'others',kind:'checkboxes',label:'Please specify which other office locations you would be open to:',options:['London','New York','Singapore','Hong Kong','None - I only want to be considered for my top choice'],currentValue:null,required:true};
+ const [t,o]=planFill([top,others],{answers:{officePreferences:['New York','London','Paris']}});
+ assert.equal(t.profileKey,'answers.officePreferences');assert.equal(t.field.options[t.optionIndex],'New York');
+ assert.equal(o.profileKey,'answers.officePreferences.others');assert.deepEqual(o.optionIndexes,[0]);
+ const [u,v]=planFill([top,others],{answers:{officePreferences:[]}});
+ assert.notEqual(u.status,'filled');assert.notEqual(v.status,'filled');
+});

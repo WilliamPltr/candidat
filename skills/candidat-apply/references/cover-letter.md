@@ -18,6 +18,10 @@ read in the browser, except on Workday when the posting doesn't ask for one. Ski
   3. Why this firm and team, from the posting or the firm's own words (no generic praise).
   4. Availability (from the profile: start date, length) and one concrete line on how the user would help this team.
 - Facts only from the master CV and the profile. A skill the posting asks for and the master doesn't show stays out.
+- Specific, not generic: the posting's own elements (desk, strategy, products, markets, programme) in its own words, and the
+  experiences most relevant to this role, each with its own company, title and dates: never merge two positions into
+  one sentence that makes them one job. A signed future role is said in the future tense. Same rules as
+  written-answers.md, which also says what to do when a question asks for a fact no source holds.
 - The checks see numbers, names, titles and dates, not qualifiers: reread each sentence against its master line for
   details the master doesn't give ("1st/74" is not "first of 74 teams"; a company is not "the fund" unless the master
   says so).

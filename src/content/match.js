@@ -400,6 +400,10 @@ function namedSkillLevel(profile, label) {
 
 function readValue(profile, key, jobRegion, field = null) {
   if (key === "skills.named.level") return namedSkillLevel(profile, field?.label);
+  if (key === "answers.officePreferences.others") {
+    const offices = getByKey(profile, "answers.officePreferences");
+    return { value: Array.isArray(offices) && offices.length > 1 ? offices.slice(1) : null, inferred: false };
+  }
   if (key === "languages.named.level") {
     const named = /\bproficiency in (?:the )?([a-z]+) language\b/.exec(normalizeText(field?.label));
     const entry = named && (profile.languages ?? []).find(e => [e.language, ...(LANGUAGE_NAMES_FR[normalizeText(e.language)] ?? [])].some(name => normalizeText(name) === named[1]));
@@ -920,7 +924,8 @@ function buildCandidates(resolved, raw, field, profile, read, entry) {
   // next ("BSc" must find "BSc / BS" before the generic "BA" finds "BA").
   const ordered = resolved.key === "answers.howDidYouHear" || /^education\[\d+\]\.(degree|studyLevel|degreeStatus|field|gpaScale|school|jointSchool)$/.test(resolved.key)
     || /^(diversity\.|identity\.gender$|secondary\.)/.test(resolved.key) || resolved.key === "answers.dataSharing"
-    || /^languages\[\d+\]\.level$/.test(resolved.key) || resolved.key === "languages.named.level" || resolved.key === "skills.named.level";
+    || /^languages\[\d+\]\.level$/.test(resolved.key) || resolved.key === "languages.named.level" || resolved.key === "skills.named.level"
+    || resolved.key === "answers.officePreferences";
   return { candidates, boolean, ordered, scale };
 }
 

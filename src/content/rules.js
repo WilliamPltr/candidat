@@ -21,6 +21,9 @@ const CHOICE_OR_TEXT = [...CHOICE, "text", "textarea"];
 const DETAILS = /^(if (yes|so|applicable)|please (outline|list|provide|describe|explain|detail|specify)|details?\b|si oui|precisez|veuillez (preciser|detailler))/;
 
 export const RULES = [
+  // Offices in the order the user prefers them (answers.officePreferences): the top choice, then the others.
+  { kinds: [...CHOICE, "checkboxes"], key: "answers.officePreferences.others", patterns: [/\bother (office )?(locations?|offices?|cities)\b.*\b(open to|consider|interested|willing)\b/, /\b(open to|consider|willing to work in)\b.*\bother (office|location|cit)/, /\b(second|alternative|other) (choice|preference)s? of (office|location)\b/] },
+  { kinds: CHOICE, key: "answers.officePreferences", not: /\bother\b/, patterns: [/\b(office|location)\b.*\b(top|first|preferred) (choice|preference)\b/, /\b(top|first) (choice|preference) (of |for )?(office|location)\b/, /\bpreferred (office|location)\b/, /\bwhich office\b.*\bprefer\b/, /\bbureau (souhaite|prefere|de preference)\b/] },
   { kinds: [...CHOICE, "checkboxes"], key: "languages.named.level", patterns: [/\bproficiency in (the )?[a-z]+ language\b/] },
   // "Please select your level of proficiency in Python": the level of a language, programming language
   // or tool the profile names (match.js namedSkillLevel), on the list's own scale.

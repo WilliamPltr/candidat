@@ -144,3 +144,10 @@ folder as `changes.md`. The Page line says "filled to the bottom" or why lines a
 
 The master's language, always (a French posting does not make an English master French). If the user keeps a second
 master in another language (cv-fr/), use it for postings in that language.
+
+## Written answers and letters
+
+The same evidence feeds the open questions of the form and the cover letter: see written-answers.md and cover-letter.md.
+Pick for each question the experiences that answer it (the market-facing roles for "trading experience"), use the
+posting's own elements, never merge two positions, and never state what the user lacks.
+

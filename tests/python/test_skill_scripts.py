@@ -199,3 +199,58 @@ class Posting(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Answers(unittest.TestCase):
+    """answers.py: written answers checked against the master CV, the profile and the posting."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="candidat-answers-"))
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.profile = self.dir / "profile.json"
+        self.profile.write_text(json.dumps({"identity": {"firstName": "Alex", "lastName": "Martin"}, "answers": {}}), encoding="utf-8")
+        self.posting = self.dir / "job-posting.md"
+        self.posting.write_text("# Analyst Intern at Acme Capital\nJoin the Relative Value desk in London. You will build Python tools for the Macro team.", encoding="utf-8")
+
+    def check(self, text: str, **profile_answers) -> tuple[int, dict]:
+        if profile_answers:
+            self.profile.write_text(json.dumps({"answers": profile_answers}), encoding="utf-8")
+        f = self.dir / "written-answers.md"
+        f.write_text(text, encoding="utf-8")
+        return run("answers.py", f, "--master", MASTER, "--profile", self.profile, "--posting", self.posting, "--company", "Acme Capital")
+
+    def test_invented_negative_fact_and_bracketed_example_must_be_fixed(self):
+        code, res = self.check("## Please detail any specific trading experience, including managing a personal portfolio:\n"
+                               "I do not have a personal portfolio. [e.g. mention your brokerage account] I built a backtester in Python.\n")
+        self.assertEqual(code, 1)
+        fix = " ".join(res["answers"][0]["fix"])
+        self.assertIn("lacks or never did", fix)
+        self.assertIn("between brackets", fix)
+
+    def test_the_same_negative_fact_is_fine_when_the_profile_says_it(self):
+        code, res = self.check("## Trading experience?\nI do not hold a brokerage account; I built a backtester for equity portfolios in Python.\n",
+                               personalTrading="No brokerage account, no personal portfolio.")
+        self.assertEqual(res["answers"][0]["fix"], [])
+        self.assertEqual(code, 0)
+
+    def test_a_personal_account_no_source_holds_and_an_invented_number(self):
+        code, res = self.check("## Trading experience?\nI trade on my brokerage account and gained 35% last year.\n")
+        fix = " ".join(res["answers"][0]["fix"])
+        self.assertIn("Personal fact no source holds", fix)
+        self.assertIn("35%", fix)
+
+    def test_word_limit_from_the_question_and_a_generic_why_answer(self):
+        long = " ".join(["word"] * 40)
+        code, res = self.check(f"## In 30 words or less, why are you interested in this role?\nI am passionate about finance. {long}\n")
+        a = res["answers"][0]
+        self.assertTrue(any("allows 30" in f for f in a["fix"]))
+        self.assertTrue(any("Generic phrase" in r for r in a["review"]))
+        self.assertTrue(any("never names Acme Capital" in r for r in a["review"]))
+        self.assertTrue(any("No element of the posting" in r for r in a["review"]))
+
+    def test_a_specific_answer_passes(self):
+        code, res = self.check("## Why are you interested in Acme Capital?\nLimit: 120 words\n"
+                               "The Relative Value desk at Acme Capital builds Python tools, which is the work I did when I wrote a backtester "
+                               "for monthly-rebalanced equity portfolios. At Acme Bank I built valuation models for three mandates.\n")
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["answers"][0]["review"], [])
