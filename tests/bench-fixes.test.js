@@ -62,3 +62,11 @@ test("'if you were referred, give their name' is never answered 'No'", async () 
     profile.answers.knowsSomeoneAtCompany = false;
   }
 });
+
+test("a suggestion laid out in blocks (name, country, domain) is read by its name; a highlighted name stays whole", async () => {
+  loadHtml(`<div role="option" id="a"><div><div><span>ESSEC Business School</span><span>Singapore</span></div><span>essec.edu</span></div></div>
+    <div role="option" id="b"><mark>ESS</mark>EC Business School</div>`, { scripts: false });
+  const { optionLabel } = await import("../src/content/drivers/combobox.js");
+  assert.equal(optionLabel(document.getElementById("a")), "ESSEC Business School");
+  assert.equal(optionLabel(document.getElementById("b")), "ESSEC Business School");
+});

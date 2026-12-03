@@ -33,6 +33,15 @@ const NO_RESULT = /^(no (items?|results?|matches|options)|nothing found|aucun|au
 // A list still asking the server ("Loading...", "Searching..."): its answer is on the way.
 const LOADING = /^(loading|searching|chargement|recherche en cours)\b/i;
 const loadingList = (el) => { const list = comboboxList(el); return Boolean(list) && !list.querySelector(OPTION_SELECTOR) && LOADING.test(list.textContent.trim()); };
+// What an option says: its own text, or, when it is laid out in separate blocks (Ashby's schools:
+// name, country, web domain), its first block, the name a person reads and the box then holds.
+export function optionLabel(option) {
+  const blocks = [...option.querySelectorAll("*")].filter((n) => !n.children.length && n.textContent.trim());
+  const squash = (s) => s.replace(/\s+/g, "");
+  // Every letter of the option sits in those blocks (not a highlighted part of one name: "<mark>ESS</mark>EC").
+  if (blocks.length >= 2 && squash(blocks.map((n) => n.textContent).join("")) === squash(option.textContent)) return blocks[0].textContent.trim();
+  return option.textContent.trim();
+}
 const listSignature = (el) => [...(comboboxList(el)?.querySelectorAll(OPTION_SELECTOR) ?? [])].map((o) => o.textContent.trim()).join("|");
 
 // Suggestions once they stop changing. `previous`: the list shown before the search, still on
@@ -43,7 +52,7 @@ async function comboboxOptions(el, { timeoutMs = 3000, pollMs = 100, previous = 
     await sleep(pollMs);
     const list = comboboxList(el);
     const options = list ? [...list.querySelectorAll(OPTION_SELECTOR)].filter((o) => o.getAttribute("aria-disabled") !== "true") : [];
-    const signature = options.map((o) => o.textContent.trim()).join("|");
+    const signature = options.map((o) => optionLabel(o)).join("|");
     // The list says it found nothing ("No options", shown as text and not as an option): no need to
     // wait for more, once it had a moment to answer.
     if (!options.length && waited >= 300 && list && NO_RESULT.test(list.textContent.trim())) return [];
@@ -78,7 +87,7 @@ function chosen(el, text) {
 // they load (Workday schools): the node clicked may already be gone, so it is found again by text.
 async function clickSuggestion(el, text) {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const option = [...(comboboxList(el)?.querySelectorAll(OPTION_SELECTOR) ?? [])].find((o) => o.textContent.trim() === text);
+    const option = [...(comboboxList(el)?.querySelectorAll(OPTION_SELECTOR) ?? [])].find((o) => optionLabel(o) === text);
     if (!option) return chosen(el, text);
     // The element that reacts is sometimes inside the option (Workday's list item node).
     const target = option.querySelector('[data-automation-id="promptLeafNode"], [data-uxi-widget-type="multiselectlistitem"]') ?? option;
@@ -122,7 +131,7 @@ async function chooseListed(el, terms, exclude, choice, listedOut) {
   let listed = await comboboxOptions(el, { timeoutMs: 700 });
   if (!listed.length) return null;
   for (let depth = 0; depth < 3; depth++) {
-    const texts = listed.map((o) => o.textContent.trim());
+    const texts = listed.map((o) => optionLabel(o));
     listedOut?.push(...texts.slice(0, 20));
     // Some prompts open a category, then a leaf ("Career Websites" > company website).
     const index = choice ? chooseOption(texts, choice) : bestMatch(texts.map((t) => (excluded(t, exclude) ? "" : t)), terms);
@@ -133,7 +142,7 @@ async function chooseListed(el, terms, exclude, choice, listedOut) {
       return text;
     }
     const next = await comboboxOptions(el, { timeoutMs: 700 });
-    if (!next.length || next.map((o) => o.textContent.trim()).join("|") === texts.join("|")) break;
+    if (!next.length || next.map((o) => optionLabel(o)).join("|") === texts.join("|")) break;
     listed = next;
   }
   if (listed.length <= 60) {
@@ -165,7 +174,7 @@ export async function fillCombobox(el, terms, exclude = [], { short = true, choi
     const before = listSignature(el);
     await typeText(el, term, { blur: false, keys: true });
     const pick = (options) => {
-      const texts = options.map(o => o.textContent.trim());
+      const texts = options.map(o => optionLabel(o));
       return choice ? chooseOption(texts, { ...choice, candidates: allowed })
         : bestMatch(texts.map(t => excluded(t, exclude) ? "" : t), allowed);
     };
@@ -177,7 +186,7 @@ export async function fillCombobox(el, terms, exclude = [], { short = true, choi
       options = await comboboxOptions(el, { timeoutMs: 600, previous: before || null });
     }
     let index = pick(options);
-    let text = index >= 0 ? options[index].textContent.trim() : null;
+    let text = index >= 0 ? optionLabel(options[index]) : null;
     if (text && (await clickSuggestion(el, text))) {
       close(el);
       return text;
@@ -215,7 +224,7 @@ export async function fillCombobox(el, terms, exclude = [], { short = true, choi
     }
     options = await comboboxOptions(el, { timeoutMs: 4000, pollMs: 80, previous: typed || null });
     index = pick(options);
-    text = index >= 0 ? options[index].textContent.trim() : null;
+    text = index >= 0 ? optionLabel(options[index]) : null;
     if (text && (await clickSuggestion(el, text))) {
       close(el);
       return text;
@@ -225,7 +234,7 @@ export async function fillCombobox(el, terms, exclude = [], { short = true, choi
   if (el.value !== initial) {
     await typeText(el, initial, { blur: false, keys: true });
     const options = initial ? await comboboxOptions(el, { timeoutMs: 1500 }) : [];
-    const index = bestMatch(options.map((o) => o.textContent.trim()), [initial]);
+    const index = bestMatch(options.map((o) => optionLabel(o)), [initial]);
     if (index >= 0) mouse(options[index], "click");
   }
   close(el);

@@ -148,12 +148,30 @@ Adding a widget means adding `drivers/xxx.js`, one line in `DRIVERS`, a syntheti
 
 ## Filling rules
 
-- Text: typed character by character (`keydown`, `keypress`, `beforeinput`, native setter, `input`, `keyup`), followed by `change` and a real `blur`. Strings over 80 characters are inserted in one shot like a paste.
+- Text: a plain box gets the whole value at once (`beforeinput`, native setter, `input`, `change`, real `blur`), like a paste. A box that reacts to keys (suggestions: `role=combobox`, `aria-autocomplete`, a datalist; masks: tel, number, date, `pattern`, `inputmode`, a placeholder like `MM/YYYY`) and every combobox search are typed character by character (`keydown`, `keypress`, `beforeinput`, native setter, `input`, `keyup`). Key by key in a plain box is avoided on purpose: some widgets rebuild a summary on each key (Workable's address line).
 - Selects: native setter plus `input` and `change` (Select2 and jQuery listen to native events). If a select right below is empty or disabled (or a region list follows a country), `waitForDependents` waits for its options even if the page replaces the `<select>`, then re-reads the form.
 - Second pass and watch: a second pass fills fade-in fields and previously empty selects. A 5 s background watch re-writes a value once if the page clears it afterward.
 - Files: base64 PDF from storage -> `File` -> `DataTransfer` -> `input.files`, choosing CV or cover letter from the label. `upload-state.js` recognizes files already kept by remote upload widgets.
 - Checkboxes: a group sharing a `name` is treated as a multi-choice question. A single checkbox is only checked for consents when `acceptConsents` is on.
-- Hard limits: the extension never clicks a submit button and never overwrites a field that already has a value.
+- Comboboxes that search on the server show "Loading...": the driver waits for the answer, never presses Enter in a list that suggests while typing (only Workday prompts search on Enter), and stops after about 5 s of searches for a name no list holds.
+- Hard limits: the extension never clicks a submit button (the next-step button only from the panel, below) and never overwrites a field that already has a value.
+
+## The Candidat panel (driven by Claude)
+
+`src/bridge/bridge.js` is a classic content script, registered with `scripting.registerContentScripts` on the
+application sites of `src/shared/bridge-hosts.js` (plus the sites added in the options) once the user turns on
+"Pilotage par Claude" and grants them. It draws a panel (Shadow DOM frame; buttons, file boxes and report as light-DOM
+children slotted into it, so a browser tool reads and clicks them like page content) and never touches the form: each
+button sends a `BRIDGE_*` message to the background, which runs the content script in the frame holding the form.
+
+- `BRIDGE_FILL`: the usual fill, with this tab's documents (`BRIDGE_DOCUMENT`, kept per tab in `storage.session`) over the
+  stored ones, then `bridgeReport` (`src/content/next-step.js`) writes the plain-text report.
+- `BRIDGE_ACK`: the fields to check of the last fill are confirmed.
+- `BRIDGE_NEXT`: `guardedNext` clicks the one next button only when no required field is empty, the fields to check
+  were confirmed, the page shows no error, its heading is not a final review, and exactly one button label is a next
+  step and none of it a send (`src/shared/navigation-rules.js`, shared with the test pilot).
+- Clicks count only when `isTrusted`; file boxes accept upload tools (their `change` event is not trusted), which can
+  at worst change the file attached to that page's own form.
 
 ## Statuses and colours
 

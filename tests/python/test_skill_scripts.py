@@ -70,6 +70,10 @@ class FactCheck(Tailored):
         self.assertIn("five", r["new_numbers"])
         self.assertIn("2billion", r["new_numbers"])
 
+    def test_a_number_in_words_or_digits_is_the_same_fact(self):
+        r = fact_check(self.edit("for a team of four", "for a team of 4"), MASTER)
+        self.assertEqual(r["new_numbers"], [])
+
     def test_a_changed_title_or_date_is_caught(self):
         self.edit("{M\\&A Analyst Intern}{Jun 2025 -- Dec 2025}", "{M\\&A Associate}{Jun 2025 -- Dec 2025}")
         r = fact_check(self.tex, MASTER)

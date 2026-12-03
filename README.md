@@ -1,6 +1,6 @@
 # Candidat
 
-A Firefox extension that fills in job application forms for me, then stops. I check the page and click Submit myself.
+A Chrome and Firefox extension that fills in job application forms for me, then stops. I check the page and click Submit myself, or I let Claude finish the application around it (version 1, see [With Claude](#with-claude)).
 
 I started it while applying for finance internships in France, the UK and Switzerland. Every portal (Workday, Greenhouse, Oracle, SuccessFactors, the banks' own sites...) asks for the same things in a slightly different way, and typing my school, my dates and my languages for the fortieth time was not a good use of an evening. Candidat reads the form, matches each field to my profile and writes the answer the way the widget expects it: typed, picked in a list, searched in a combobox, attached as a file.
 
@@ -18,18 +18,19 @@ Every write is read back. If the page did not keep the value, the field is marke
 
 Some things it never does:
 
-- click Submit, Next or anything that sends the application;
+- click Submit or anything that sends the application (it moves to the next step of a form only from the Candidat panel, and only when the page is complete: no required field empty, nothing left to check, no error shown, not the final review page);
 - overwrite a value you typed;
 - answer a diversity question you left empty in your profile;
 - send anything anywhere, except the optional LLM call to the provider you chose.
 
 ## Getting started
 
-You need Node 20 or later and Firefox 128 or later.
+You need Node 20 or later, and Chrome 121+ or Firefox 128+.
 
 ```sh
 npm install
-npm run dev     # opens a development Firefox with the extension loaded
+npm run build:chrome   # dist/chrome (load it unpacked in chrome://extensions) and a zip for the Chrome Web Store
+npm run dev            # or: a development Firefox with the extension loaded
 ```
 
 Then, in the extension options:
@@ -42,16 +43,35 @@ Opening the popup on a job posting also checks it for visa wording ("we are unab
 
 Open an application form, click the extension icon, then **Remplir**. Fields go green (filled), orange (to check), purple (filled by the LLM) or red (required and still empty). **Champ suivant** scrolls to the next one that needs you.
 
+## With Claude
+
+Version 1 adds two things, so that Claude can do the parts a rule-based filler can't: tailor the CV to each posting,
+write the open answers and the cover letter, and finish the form.
+
+- **The Candidat panel.** In the options, **Pilotage par Claude > Activer** shows a small panel at the bottom right of
+  application sites (Workday, Greenhouse, Lever, Ashby, Workable, SmartRecruiters, iCIMS, Oracle, Taleo, SuccessFactors
+  and others, plus any site you add). It has **Remplir avec Candidat**, two file boxes for this application's CV and
+  letter, **Champs vérifiés**, **Étape suivante vérifiée**, and the report as plain text in the page. Claude in Chrome
+  reads and clicks it like a person would; so can you.
+- **Skills** in `skills/`: `candidat-apply` (read the posting, check the visa, tailor a LaTeX CV to it on one page with
+  every fact traced to your master CV, check how an ATS reads it, write a cover letter, fill the form with the panel,
+  record and track the application, submit only when you say so) and `candidat-tracker` (keep `tracker.xlsx` up to
+  date). Three modes: Review (default, stops before Submit), Fill all, Submit.
+
+How to set it up and what each part checks: [docs/claude.md](docs/claude.md).
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Firefox with the extension, reloaded on every change |
-| `npm test` | the test suite (`node --test` + jsdom, about 220 tests) |
+| `npm test` | the test suite (`node --test` + jsdom, about 240 tests) |
+| `npm run test:python` | the skill scripts' tests (needs Tectonic or XeLaTeX and poppler for the build tests, openpyxl for the tracker) |
+| `npm run build:chrome` | Chrome package in `dist/chrome` and `dist/candidat-chrome-<version>.zip` |
 | `npm run lint` | `web-ext lint` |
-| `npm run build` | zip in `dist/` |
+| `npm run build` | Firefox zip in `dist/` |
 | `npm run analyze` | for each saved page in `fixtures/`, what the rules or the profile do not cover |
-| `npm run test:chromium` | the real extension in Chromium on a local test portal (`npx playwright install chromium` first) |
+| `npm run test:chromium` | the real extension in Chromium on local test portals, the Candidat panel included (`npx playwright install chromium` first) |
 | `npm run test:firefox` | the same scenario in a real Firefox |
 | `npm run dev:debug`, `npm run watch` | live diagnosis of a portal over WebDriver BiDi |
 
@@ -69,11 +89,13 @@ Plain JavaScript modules, no framework, no bundler and no runtime dependency. On
 
 It works well on the portals I used it on: Workday, Greenhouse, Lever, SmartRecruiters, Oracle Recruiting Cloud and Taleo, SuccessFactors, Teamtailor, Recruitee, Welcome to the Jungle and a few Select2-based bank portals. New portals still surprise it now and then, which is what `npm run analyze` and the "Enregistrer la page" link in the popup are for: save the page, see what was missed, fix the rule or the driver.
 
-Things I would like to add: a small floating window on the page instead of the popup, and per-step resume on multi-page forms.
+Things I would like to add: per-step resume on multi-page forms.
 
 ## Your data
 
-The profile, the CV, the answer memory and the API key stay in the extension's local storage. Nothing is synced. Saved pages go to `fixtures/`, which git ignores, and the snapshot removes typed values before saving.
+The profile, the CV, the answer memory and the API key stay in the extension's local storage. Nothing is synced. The CV and letter given in the panel are kept for that tab only, in session storage, and forgotten when the tab closes. Saved pages go to `fixtures/`, which git ignores, and the snapshot removes typed values before saving.
+
+The skills work in your own job-search folder: your master CV, profile and tracker never go into this repository. `examples/cv` holds an invented CV used by the tests.
 
 ## License
 

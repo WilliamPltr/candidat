@@ -1,10 +1,10 @@
 {
   "name": "candidat",
-  "version": "0.2.3",
+  "version": "1.0.0",
   "license": "MIT",
   "repository": "github:WilliamPltr/candidat",
   "private": true,
-  "description": "Firefox extension that pre-fills job application forms and stops before you submit.",
+  "description": "Chrome and Firefox extension that pre-fills job application forms and stops before you submit, with skills for Claude.",
   "type": "module",
   "scripts": {
     "dev": "web-ext run --source-dir . --ignore-files credentials*.json test-results/** .env .env.* docs/** notes/** fixtures/** tests/** scripts/** tools/** profile.json profile.example.json CLAUDE.md README.md LICENSE package.json package-lock.json dist/** --firefox=firefox --firefox-profile=$HOME/.candidat-firefox-profile --profile-create-if-missing --keep-profile-changes --pref=browser.download.folderList=2 --pref=browser.download.dir=$PWD/fixtures --pref=browser.download.useDownloadDir=true --start-url about:debugging#/runtime/this-firefox",

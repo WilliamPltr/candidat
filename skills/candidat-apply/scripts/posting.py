@@ -257,14 +257,22 @@ def safe(name: str) -> str:
     return re.sub(r'[\\/:*?"<>|]+', " ", name).strip()[:80]
 
 
+def tidy(d: dict) -> dict:
+    """Names as the system gives them, without stray spaces ("Point72 ")."""
+    for k in ("company", "role", "location"):
+        if isinstance(d.get(k), str):
+            d[k] = re.sub(r"\s+", " ", d[k]).strip()
+    return d
+
+
 def fetch(url: str) -> dict:
     for pattern, fn in SYSTEMS:
         if re.search(pattern, url):
             try:
-                return {"system": fn.__name__, **fn(url)}
+                return tidy({"system": fn.__name__, **fn(url)})
             except (ValueError, urllib.error.URLError, json.JSONDecodeError):
                 break
-    return {"system": "page", **json_ld(url)}
+    return tidy({"system": "page", **json_ld(url)})
 
 
 def main() -> None:

@@ -105,8 +105,9 @@ export const textDriver = {
 
   async write(entry) {
     if (entry.value === null) return false;
-    // Postcode and city drive other fields (region list, address suggestions): key by key.
-    await typeText(entry.field.element, entry.value, { keys: /^address\.(postalCode|city)$/.test(entry.profileKey ?? "") });
+    // Whole value at once unless the box reacts to keys (reactsToKeys). Key by key in a plain city or
+    // postcode box is harmful: Workable rebuilds its address line on each key ("P, Pa, Par, ...").
+    await typeText(entry.field.element, entry.value);
     return true;
   },
 

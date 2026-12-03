@@ -52,6 +52,9 @@ differently.
 - Scope: "contributed to" doesn't become "led", "assisted" doesn't become "managed", an incoming internship stays
   "Incoming" until it starts, a competition is not an employer.
 - Anything the user's notes or cv-rules.json lock (`locked_phrases`, `forbidden_phrases`, `notes`).
+- Details the master doesn't give, even small ones: who a result was for ("for the fund"), what a rank was among
+  ("of 74 teams"), a place or a scale. The checks catch numbers, names, titles and dates, not these: before saving,
+  read each rewritten bullet beside its master bullet.
 
 What the posting wants and the master doesn't show goes in changes.md's gaps, never on the CV, not even in Skills.
 

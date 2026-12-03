@@ -50,8 +50,17 @@ def norm_number(tok: str) -> str:
     return t.lower()
 
 
+# A number word and its digits are the same fact ("three" in a letter, "3" in the master).
+WORD_DIGITS = dict(zip("two three four five six seven eight nine ten eleven twelve fifteen twenty thirty forty fifty".split(),
+                       "2 3 4 5 6 7 8 9 10 11 12 15 20 30 40 50".split()))
+WORD_DIGITS.update(zip("deux trois quatre cinq six sept huit neuf dix onze douze quinze vingt trente quarante cinquante".split(),
+                       "2 3 4 5 6 7 8 9 10 11 12 15 20 30 40 50".split()))
+
+
 def numbers(text: str) -> set[str]:
+    """Numbers of the text, as written; a number word also brings its digits (so either form matches the other)."""
     out = {w for w in re.findall(r"[a-z]+", fold(text)) if w in NUMBER_WORDS}
+    out |= {WORD_DIGITS[w] for w in out if w in WORD_DIGITS}
     for m in NUMBER.finditer(text):
         tok = norm_number(m.group(0))
         if re.search(r"\d", tok):
@@ -143,7 +152,12 @@ def fact_check(tailored: Path, master: Path, known: list[Path] | None = None, po
     source = mtext + "\n" + extra
     ptext = posting.read_text(encoding="utf-8", errors="replace") if posting and posting.exists() else ""
     snums, pnums = numbers(source), numbers(ptext)
-    new_numbers = sorted(n for n in numbers(ttext) if n not in snums and not re.fullmatch(r"(19|20)\d\d", n))
+    tnums = numbers(ttext)
+    # A word whose digits are known is known; digits that only stand for a word of the text are not reported twice.
+    from_words = {WORD_DIGITS[w] for w in tnums if w in WORD_DIGITS}
+    new_numbers = sorted(n for n in tnums if n not in snums and WORD_DIGITS.get(n) not in snums
+                         and not (n in from_words and n not in numbers(re.sub(r"[A-Za-z]+", " ", ttext)))
+                         and not re.fullmatch(r"(19|20)\d\d", n))
     sfold = fold(source)
     new_terms, from_posting = [], []
     for t in sorted(terms(ttext)):

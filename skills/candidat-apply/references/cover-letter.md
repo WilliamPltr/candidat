@@ -18,6 +18,9 @@ read in the browser, except on Workday when the posting doesn't ask for one. Ski
   3. Why this firm and team, from the posting or the firm's own words (no generic praise).
   4. Availability (from the profile: start date, length) and one concrete line on how the user would help this team.
 - Facts only from the master CV and the profile. A skill the posting asks for and the master doesn't show stays out.
+- The checks see numbers, names, titles and dates, not qualifiers: reread each sentence against its master line for
+  details the master doesn't give ("1st/74" is not "first of 74 teams"; a company is not "the fund" unless the master
+  says so).
 - The user's writing rules (folder.md, "Writing") and house rules (no long dash when cv-rules.json says so).
 
 ## Build and check
