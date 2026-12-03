@@ -56,7 +56,7 @@ write the open answers and the cover letter, and finish the form.
 - **Skills** in `skills/`: `candidat-apply` (read the posting, check the visa, tailor a LaTeX CV to it on one page with
   every fact traced to your master CV, check how an ATS reads it, write a cover letter, fill the form with the panel,
   record and track the application, submit only when you say so) and `candidat-tracker` (keep `tracker.xlsx` up to
-  date). Three modes: Review (default, stops before Submit), Fill all, Submit.
+  date). Three modes: Review (default, stops before Submit), Fill all, Submit; agreement boxes are ticked in all three.
 
 How to set it up and what each part checks: [docs/claude.md](docs/claude.md).
 

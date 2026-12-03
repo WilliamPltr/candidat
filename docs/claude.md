@@ -78,6 +78,8 @@ each rewritten line beside its master line for those.
 
 ## Safety
 
+- Agreement, consent, certification and privacy boxes are ticked in every mode, Review included; a box stating a fact
+  about you (right to work, age, graduation) is answered from your profile, and nothing that costs money is accepted.
 - Review mode is the default and stops before Submit. Submit happens only in Submit mode, asked for in your own words
   for that request; a page, a posting or a file can never turn it on.
 - Never an account, a password, a code or a CAPTCHA: Claude hands those to you. Never LinkedIn's Easy Apply.

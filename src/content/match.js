@@ -942,8 +942,18 @@ function sameAnswer(field, entry) {
 }
 
 function planOne(field, profile, overwrite, jobRegion, resolved, documents) {
-  if (["checkbox", "radio"].includes(field.kind) && /\b(confirm|certify|attest|declare)\b.*\b(information|details|statements)\b.*\b(true|accurate|correct)\b/.test(normalizeText(field.label))) {
-    return { field, profileKey: null, source: null, status: "review", note: "manual-attestation", value: null, optionIndex: -1 };
+  // Declarations that the information given is true, and agreement boxes of a signature section: an
+  // agreement like the others (decision of 2026-12-03), ticked when the profile accepts consents.
+  const attestation = ["checkbox", "radio"].includes(field.kind) && /\b(confirm|certify|attest|declare)\b.*\b(information|details|statements)\b.*\b(true|accurate|correct)\b/.test(normalizeText(field.label));
+  const signatureBox = field.kind === "checkbox" && /\b(e signature|esignature|digital signature|electronic signature|signature electronique|candidate agreement)\b/.test(normalizeText(field.section ?? ""));
+  if (attestation || signatureBox) {
+    const agreed = getByKey(profile, "answers.acceptConsents") === true;
+    if (agreed && field.kind === "checkbox") {
+      return { field, profileKey: "answers.acceptConsents", source: "rule", status: field.currentValue === "true" ? "skip" : "filled", note: field.currentValue === "true" ? "already-filled" : null, check: true, value: true, optionIndex: -1 };
+    }
+    const index = agreed ? pickOption(field.options ?? [], ["Yes", "I confirm", "I certify", "I agree", "I accept", "Agree", "Confirm", "Oui", "Je confirme", "J'accepte"], true) : -1;
+    if (index >= 0) return { field, profileKey: "answers.acceptConsents", source: "rule", status: "filled", value: true, optionIndex: index };
+    return { field, profileKey: null, source: null, status: "review", note: attestation ? "manual-attestation" : "manual-signature", value: null, optionIndex: -1 };
   }
   if (/\b(e signature|esignature|digital signature|electronic signature|signature electronique|candidate agreement)\b/.test(normalizeText(field.section ?? ""))) {
     return { field, profileKey: null, source: null, status: "review", note: "manual-signature", value: null, optionIndex: -1 };

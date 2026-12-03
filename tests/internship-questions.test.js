@@ -78,9 +78,10 @@ test('internship type and institution category are explicit facts without new de
  const empty=normalizeProfile({});assert.notEqual(empty.answers.internshipFullTime,true);assert.notEqual(empty.answers.desiredMonthlySalarySGD,1500);
 });
 
-test('accuracy declarations mentioning LinkedIn remain manual rather than URL or privacy consent',()=>{
+test('accuracy declarations mentioning LinkedIn are an agreement (ticked when consents are accepted), never a URL',()=>{
  const f={fieldId:'attest',kind:'checkbox',label:'I hereby confirm that all information provided, including my LinkedIn profile and resume, is true and accurate.',currentValue:null};
- const [e]=planFill([f],{links:{linkedin:'https://example.com/test'},answers:{acceptConsents:true}});assert.equal(e.status,'review');assert.equal(e.note,'manual-attestation');assert.equal(e.profileKey,null);assert.equal(e.check,undefined);
+ const [e]=planFill([f],{links:{linkedin:'https://example.com/test'},answers:{acceptConsents:true}});assert.equal(e.status,'filled');assert.equal(e.profileKey,'answers.acceptConsents');assert.equal(e.check,true);
+ const [m]=planFill([f],{links:{linkedin:'https://example.com/test'},answers:{acceptConsents:null}});assert.equal(m.status,'review');assert.equal(m.note,'manual-attestation');assert.equal(m.check,undefined);
 });
 
 test('the observed Workable location attribute is job evidence and ignores candidate-form locations',()=>{

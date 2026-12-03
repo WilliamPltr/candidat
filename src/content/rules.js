@@ -210,6 +210,11 @@ export const RULES = [
   // "Je suis d'accord pour partager mes données": International / National / this job only.
   { key: "answers.dataSharing", kinds: CHOICE, patterns: [/\b(partager|partage|share|sharing)\b.*\b(donnees|data|profil|profile|information)\b/, /\b(donnees|data|profile|profil)\b.*\b(partag|shar|visibilit)/] },
   { key: "answers.consentMarketing", patterns: [/\b(receive|recevoir)\b.*\b(marketing|commercial)\b/, /\bmarketing (communications|messages|emails)\b/, /\bcontact\b.*\bfuture (job |career )?opportunities\b/, /\breceive\b.*\bfuture (job |career )?opportunities\b/] },
+  // Lone boxes certifying, declaring or confirming having read something: agreements too (decision of
+  // 2026-12-03). Never one stating a fact about the candidate (age, right to work, relatives...).
+  { key: "answers.acceptConsents", kinds: ["checkbox"], not: /\b(i am|i m|years? of age|over 18|authori[sz]ed|right to work|eligible|visa|sponsor\w*|citizen\w*|criminal|convict\w*|relatives?|related to|family member|graduat\w*|degree|available|disabilit\w*|veteran|employed|worked)\b/,
+    patterns: [/\bi (hereby )?(certify|declare|confirm|attest|affirm|acknowledge)\b/, /\bje (soussigne\w* )?(certifie|declare|confirme|atteste)\b/, /\bj atteste\b/, /\bi have read\b/, /\bj ai (lu|pris connaissance)\b/,
+      /\bdata protection\b/, /\b(gdpr|rgpd)\b/, /\bprotection des donnees\b/, /\bby (checking|ticking|clicking|selecting) (this|the) box\b/, /\b(true|accurate|correct) (and|,) (accurate|complete|correct)\b/] },
   { key: "answers.acceptConsents", patterns: [/\bconsent/, /\bi (agree|accept|understand|acknowledge)\b/, /\bagree to (the )?(above )?(terms|conditions)\b/, /\bje (comprends|reconnais)\b/, /\bj accepte\b/, /\bje consens\b/, /\bje (suis|reste) d accord\b/, /\bprivacy (policy|notice|statement)\b/, /\bterms (and|&) conditions\b/, /\bpolitique de confidentialite\b/, /\bconditions generales\b/] },
   { key: "answers.hasCampusAddress", patterns: [/\bcampus address\b/, /\balternative address\b/, /\bterm time address\b/, /\b(college|student) address\b/, /\b(term|school|university) address\b/, /\badresse (sur le |du )?campus\b/, /\blogement (sur le |du )?campus\b/] },
   // Counts with a unit are not dates, even when their wording also says "available".

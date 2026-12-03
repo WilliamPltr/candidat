@@ -69,9 +69,25 @@ REMPLI (12)
 
 After a step changes, wait for the new page to settle, then start again at 2.
 
+## Agreement boxes (every mode, Review included)
+
+The user wants Claude to be able to finish an application alone: agreement boxes are never left for them.
+
+1. Tick every box that agrees, accepts, acknowledges, consents, certifies or authorises, from its own wording: privacy
+   notices, "the information is accurate", data processing for this application, background checks, arbitration.
+   Candidat ticks most of them itself when the profile's `answers.acceptConsents` is true: tick the ones it left.
+2. Except:
+   - **A box stating a fact about the user** ("I have the right to work in the UK", "I am 18 or older", "I will graduate
+     by June 2027") is an answer: tick it only when the profile or the master CV says it is true; else it is a question.
+   - **Anything that costs money** (an application fee, a paid test): leave it; the application stops before Submit.
+   - **Optional opt-ins** (marketing, talent community, future job alerts, SMS): leave them unticked unless the profile's
+     answers cover them.
+3. Record each under "Agreed for you" in application-record.md, legal ones first, marked "(legal)": arbitration and
+   class-action waivers, background, credit or drug checks, non-compete or non-solicitation.
+
 ## Rules
 
-- **Consent, certification and agreement boxes, signatures**: left in Review mode; Fill all and Submit: submitting.md.
+- **Agreement boxes**: ticked in every mode (below). **Signatures**: left in Review mode; Fill all and Submit: submitting.md.
 - **Demographic and diversity questions**: only what the profile's `diversity` section says; `null` stays for the user.
 - **Work authorization and sponsorship**: from the profile's per-region answers for the job's region (Candidat picks the
   region; check it is the job's, not the user's home). A question about "this internship" only vs "now or in the
@@ -109,7 +125,7 @@ Cover letter: <file> | none
 ## Written answers
 - <Question>: <answer as entered>
 
-## Agreed for you (Fill all / Submit)
+## Agreed for you (every mode)
 - (legal) <arbitration / background check / non-compete wording, shortened>
 - <privacy notice acknowledged>
 

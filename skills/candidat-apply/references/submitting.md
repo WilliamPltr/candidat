@@ -8,16 +8,7 @@ Leave the form with only the Submit button to click.
 
 ### Agreement boxes
 
-1. Tick every box that agrees, accepts, acknowledges, consents, certifies or authorises, from its own wording: privacy
-   notices, "the information is accurate", data processing for this application, background checks, arbitration.
-2. Except:
-   - **A box stating a fact about the user** ("I have the right to work in the UK", "I am 18 or older", "I will graduate
-     by June 2027") is an answer: tick it only when the profile or the master CV says it is true; else it is a question.
-   - **Anything that costs money** (an application fee, a paid test): leave it; the application stops before Submit.
-   - **Optional opt-ins** (marketing, talent community, future job alerts, SMS): leave them unticked unless the profile's
-     answers cover them.
-3. Record each under "Agreed for you" in application-record.md, legal ones first, marked "(legal)": arbitration and
-   class-action waivers, background, credit or drug checks, non-compete or non-solicitation.
+Ticked in every mode, Review included: see filling.md, "Agreement boxes".
 
 ### Signatures
 

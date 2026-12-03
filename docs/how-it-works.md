@@ -152,7 +152,7 @@ Adding a widget means adding `drivers/xxx.js`, one line in `DRIVERS`, a syntheti
 - Selects: native setter plus `input` and `change` (Select2 and jQuery listen to native events). If a select right below is empty or disabled (or a region list follows a country), `waitForDependents` waits for its options even if the page replaces the `<select>`, then re-reads the form.
 - Second pass and watch: a second pass fills fade-in fields and previously empty selects. A 5 s background watch re-writes a value once if the page clears it afterward.
 - Files: base64 PDF from storage -> `File` -> `DataTransfer` -> `input.files`, choosing CV or cover letter from the label. `upload-state.js` recognizes files already kept by remote upload widgets.
-- Checkboxes: a group sharing a `name` is treated as a multi-choice question. A single checkbox is only checked for consents when `acceptConsents` is on.
+- Checkboxes: a group sharing a `name` is treated as a multi-choice question. A single checkbox is only checked for agreements (consents, privacy notices, certifications that the information is true, "I have read", signature boxes) when `acceptConsents` is on; a box stating a fact about the candidate is never one.
 - Comboboxes that search on the server show "Loading...": the driver waits for the answer, never presses Enter in a list that suggests while typing (only Workday prompts search on Enter), and stops after about 5 s of searches for a name no list holds.
 - Hard limits: the extension never clicks a submit button (the next-step button only from the panel, below) and never overwrites a field that already has a value.
 
