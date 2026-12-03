@@ -7,45 +7,51 @@ before Candidat has run on the page: it is faster, cheaper and checks what the p
 
 ## The Candidat panel
 
-On application sites, Candidat shows a small panel at the bottom right of the page (the user turns it on once:
-extension options > Pilotage par Claude > Activer; a site not in its list is added there). Find it by its text:
+On application sites, Candidat shows a small tab on the right edge of the window, halfway down (the user turns it on
+once: extension options > Pilotage par Claude > Activer; a site not in its list is added there). Find it by its text:
 
-- **Remplir avec Candidat**: fills the current page and writes the report.
-- **CV pour cette candidature** / **Lettre pour cette candidature**: plain file boxes. Upload this job's tailored CV and
+- **Remplir**: fills the current page and writes the report.
+- **CV de cette offre** / **Lettre de cette offre**: plain file boxes. Upload this job's tailored CV and
   letter there (your file upload tool) before clicking Remplir: Candidat then attaches them to the right fields of the form,
   including upload boxes your tools can't reach (inside the site's own components or a frame). Without them, Candidat
   attaches the CV stored in its options, which is the master: never send that for a tailored application.
 - **Champs vérifiés**: you have looked at every field the report lists under "À VÉRIFIER" and corrected what was wrong.
 - **Étape suivante vérifiée**: goes to the next step of a multi-page form, only if the page is complete (below).
-- **Rapport**: plain text under the buttons (element `#candidat-rapport`). Read it with your page-text tool after each
-  click; it is part of the page's text.
+- **Rapport**: the report opens beside the tab after each click (**×** folds it, **Rapport** opens it again). Read it
+  with your page-text tool: its text is also at the top of the form (element `#candidat-rapport`, invisible on screen),
+  where that tool looks. The "–" of the tab folds the other buttons when the tab is in the way.
 
 No panel on the page: the site is not in Candidat's list, or Pilotage par Claude is off. Ask the user to add the site
 in the options (one line, the site's address) and reload the tab before anything is typed in it.
 
-The report (a line under the counts may name the job's zone or warn that the master CV was attached; an "ERREURS DE LA
-PAGE" section lists what the page shows as wrong):
+The report. First line: **ÉTAT**, where the page stands ("PRÊT, seul le bouton d'envoi reste" when only the send
+button is left). Second line: the action that produced it, numbered, with the time: a number higher than last time
+means the report is fresh. Then ALERTES (the master CV or a CV/letter whose name lacks the company, an open cookie
+banner), RESTE, À VÉRIFIER, ERREURS DE LA PAGE when the page shows some, ÉTAPE SUIVANTE, and REMPLI last:
 
 ```
-CANDIDAT RAPPORT · étape 2 · 14:03
-Rempli 12 · À vérifier 2 · Reste 3 · CV : Alex_Martin_CV_Acme.pdf
-REMPLI
-- Prénom = Alex
-- ...
-À VÉRIFIER
-- School = Other (école absente de la liste : vérifier)
-RESTE
+ÉTAT : 2 obligatoires restants · 1 champ à vérifier · étape suivante refusée
+CANDIDAT RAPPORT · action 3 · Remplir · 14:03 · étape 2 · CV : Alex_Martin_CV_Acme.pdf
+ALERTES
+- bannière cookies ouverte (« Accept all », « Decline all ») : refuser les cookies facultatifs avant de continuer
+RESTE (2)
 - [obligatoire] Why Acme? (texte)
 - [obligatoire] Office (choix : London | Paris)
+À VÉRIFIER (1)
+- School = Other (école absente de la liste)
 ÉTAPE SUIVANTE
-- refusée : 2 champs obligatoires vides (Why Acme?, Office)
+- refusée : 2 champs obligatoires vides (Why Acme?, Office) ; 1 champ « À vérifier » non confirmé (...)
+REMPLI (12)
+- Prénom = Alex
+- ...
 ```
 
 ## On each page
 
 1. Upload the tailored CV and letter in the panel's boxes (first page with an upload, or once per application: Candidat
    keeps them for the tab).
-2. Click **Remplir avec Candidat**, wait for the report (a few seconds), read it.
+2. Click **Remplir**, wait for the report (a few seconds: the action number goes up), read it. **ALERTES** first: a
+   CV alert means the wrong file is attached (fix it in the panel's CV box, click Remplir again) before anything else.
 3. **À VÉRIFIER**: check each against the profile and the posting; correct with your tools when wrong. Then click
    **Champs vérifiés**.
 4. **RESTE**: answer each, in this order of sources: profile.json (every field and the `answers` section, by meaning, not
@@ -53,7 +59,7 @@ RESTE
    the user. In Review mode, leave what none of them answers and note it for the hand-off.
 5. Open questions: paste the drafted answer for this posting (SKILL.md step 3). A question you had not drafted: write it
    now, same rules.
-6. Click **Remplir avec Candidat** again only if the page added fields after your answers (it never overwrites what you
+6. Click **Remplir** again only if the page added fields after your answers (it never overwrites what you
    or the user typed).
 7. Record the page in application-record.md (below).
 8. **Étape suivante vérifiée**. It refuses, with the reason in the report, when a required field is empty, a field shows

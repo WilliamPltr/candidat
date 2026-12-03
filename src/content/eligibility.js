@@ -32,7 +32,7 @@ function postingText(doc) {
   const body = doc.body;
   if (!body) return "";
   const clone = body.cloneNode(true);
-  for (const el of clone.querySelectorAll("form, fieldset, label, select, input, textarea, button, nav, header, footer, script, style, noscript, template, [aria-hidden='true'], #candidat-marks-host, #candidat-eligibility-host")) el.remove();
+  for (const el of clone.querySelectorAll("form, fieldset, label, select, input, textarea, button, nav, header, footer, script, style, noscript, template, [aria-hidden='true'], #candidat-marks-host, #candidat-eligibility-host, [data-candidat]")) el.remove();
   // Blocks end a sentence even without a full stop ("...this opening.</p><p>The salary").
   for (const el of clone.querySelectorAll("p, li, div, br, h1, h2, h3, h4, h5, h6, tr, td, dd, dt, section, article, blockquote")) el.append("\n");
   return String(clone.textContent ?? "").replace(/[ \t\r\f\v\u00a0]+/g, " ").replace(/\s*\n\s*/g, "\n").slice(0, 80_000);

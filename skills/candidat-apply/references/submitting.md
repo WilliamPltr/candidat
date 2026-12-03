@@ -47,7 +47,7 @@ Candidat never clicks Submit: you do, once, after the check below.
 
 On the last page before Submit (the review page, or the single page of a one-page form), all must hold:
 
-1. Candidat's report (click **Remplir avec Candidat** once more on this page) shows nothing under RESTE that is required,
+1. Candidat's report (click **Remplir** once more on this page) shows nothing under RESTE that is required,
    and the page shows no error or warning.
 2. The attached CV is this job's tailored PDF (its file name shows on the page or in the report's "CV :" line), and an
    attached or pasted cover letter is this job's (its file name or text names this company).

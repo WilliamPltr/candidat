@@ -195,6 +195,16 @@ async function bridge(message, sender) {
     await saveTabState(tabId);
     return { ok: true };
   }
+  // Every click of the panel is numbered: Claude sees the report changed even when its text did not.
+  const ACTIONS = { [MSG.BRIDGE_FILL]: "Remplir", [MSG.BRIDGE_ACK]: "Champs vérifiés", [MSG.BRIDGE_NEXT]: "Étape suivante vérifiée" };
+  if (!ACTIONS[message.type]) return { ok: false, error: "unknown" };
+  state.actions = (state.actions ?? 0) + 1;
+  const stored = (await browser.storage.local.get(STORAGE_KEYS.documents))[STORAGE_KEYS.documents] ?? {};
+  const context = {
+    step: state.step, cv: cv ?? stored.cv?.name ?? null,
+    action: { n: state.actions, name: ACTIONS[message.type] },
+    documents: { cv, coverLetter: state.documents.coverLetter?.name ?? null, storedCv: stored.cv?.name ?? null, storedLetter: stored.coverLetter?.name ?? null },
+  };
   if (message.type === MSG.BRIDGE_FILL) {
     const filled = await fillTab(tabId, null, { override: Object.keys(state.documents).length ? state.documents : null });
     if (!filled.ok) return filled;
@@ -202,15 +212,14 @@ async function bridge(message, sender) {
     const notes = [];
     if (r.frameNeedsAccess) notes.push(`Formulaire dans un cadre de ${r.frameNeedsAccess} : autoriser ce site dans les options de Candidat.`);
     if (r.jobRegion) notes.push(`Zone du poste : ${r.jobRegion}${r.jobRegionManual ? " (choisie à la main)" : ""}.`);
-    if (!cv) notes.push("CV joint : celui des options (aucun CV propre à cette candidature dans le panneau).");
-    reply = { text: await callContent("bridgeReport", { step: state.step, cv, note: notes.join(" ") || null }, tabId, lastFrame.get(tabId) ?? null) };
+    reply = { text: await callContent("bridgeReport", { ...context, note: notes.join(" ") || null }, tabId, lastFrame.get(tabId) ?? null) };
   } else if (message.type === MSG.BRIDGE_ACK) {
-    reply = { text: await callContent("bridgeAck", { step: state.step, cv }, tabId, frame) };
-  } else if (message.type === MSG.BRIDGE_NEXT) {
-    const result = await callContent("bridgeNext", { step: state.step, cv }, tabId, frame);
+    reply = { text: await callContent("bridgeAck", context, tabId, frame) };
+  } else {
+    const result = await callContent("bridgeNext", context, tabId, frame);
     if (result?.moved) state.step++;
     reply = { moved: Boolean(result?.moved), text: result?.text };
-  } else return { ok: false, error: "unknown" };
+  }
   state.text = reply.text ?? null;
   await saveTabState(tabId);
   return { ok: true, ...reply };

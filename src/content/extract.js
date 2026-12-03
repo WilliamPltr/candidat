@@ -69,6 +69,11 @@ function neighbourText(start, maxDepth = 4) {
   for (let depth = 0; depth < maxDepth && node; depth++, node = node.parentElement) {
     let prev = node.previousElementSibling;
     while (prev) {
+      // The report copy Candidat puts at the top of a form (src/bridge/bridge.js) is never a label.
+      if (prev.hasAttribute?.("data-candidat")) {
+        prev = prev.previousElementSibling;
+        continue;
+      }
       if (holdsField(prev)) return "";
       const t = textWithoutControls(prev);
       if (t && t.length <= 300) return t;
@@ -165,7 +170,7 @@ function textWithoutControls(node) {
   const copy = node.cloneNode(true);
   // Widgets drawn over a <select> (Select2) print the current choice or a placeholder: not label text.
   // Icons carry a fallback text ("SVGs not supported by this browser"): not label text either.
-  copy.querySelectorAll(`${FIELD_SELECTOR}, script, style, svg, .select2-container, .select2`).forEach((n) => n.remove());
+  copy.querySelectorAll(`${FIELD_SELECTOR}, script, style, svg, .select2-container, .select2, [data-candidat]`).forEach((n) => n.remove());
   copy.querySelectorAll('.sr-only, .visually-hidden').forEach(n => { if (/^required\.?$/i.test(squash(n.textContent))) n.remove(); });
   const text = squash(copy.textContent);
   // A rich legend can contain a whole privacy notice followed by the actual question.
@@ -556,6 +561,8 @@ export function extractFields(root = document) {
       continue;
     }
     const type = (el.getAttribute("type") || "text").toLowerCase();
+    // Candidat's own panel (its CV and letter boxes) and report copy are never part of the form.
+    if (el.closest("[data-candidat]")) continue;
     if (binaryInputs.has(el)) continue;
     if (el.tagName === "INPUT" && SKIPPED_INPUT_TYPES.has(type)) continue;
     if (el.disabled || el.readOnly && el.getAttribute("role") !== "combobox") continue;

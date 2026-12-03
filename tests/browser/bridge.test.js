@@ -54,42 +54,51 @@ test("Chromium: the Candidat panel fills, reports, refuses and moves one step, n
   await page.locator('input[name="candidat-cv"]').setInputFiles({ name: "Alex_Martin_CV_Acme.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 test") });
   await page.getByText("Pour cette candidature : Alex_Martin_CV_Acme.pdf").waitFor({ timeout: 5000 });
 
-  await page.getByRole("button", { name: "Remplir avec Candidat" }).click();
-  await page.waitForFunction(() => /Rempli \d+/.test(document.getElementById("candidat-rapport").textContent), null, { timeout: 30000 });
+  await page.getByRole("button", { name: "Remplir", exact: true }).click();
+  await page.waitForFunction(() => /REMPLI \(\d+\)/.test(document.getElementById("candidat-rapport")?.textContent), null, { timeout: 30000 });
   let text = await report.textContent();
-  assert.match(text, /^CANDIDAT RAPPORT · étape 1/);
+  assert.match(text, /^ÉTAT : 1 obligatoire restant · étape suivante refusée\nCANDIDAT RAPPORT · action 1 · Remplir · \d\d:\d\d · étape 1/);
   assert.match(text, /CV : Alex_Martin_CV_Acme\.pdf/);
   assert.match(text, /- First name = Alex/);
-  assert.match(text, /RESTE\n- \[obligatoire\] Why Acme\? \(texte\)/);
+  assert.match(text, /RESTE \(1\)\n- \[obligatoire\] Why Acme\? \(texte\)/);
   assert.match(text, /ÉTAPE SUIVANTE\n- refusée : 1 champ obligatoire vide \(Why Acme\?\)/);
   assert.equal(await page.inputValue("#fn"), "Alex");
-  // The page's own report text is readable as plain page text (Claude's page-text tool).
-  assert.match(await page.evaluate(() => document.body.parentElement.innerText), /CANDIDAT RAPPORT/);
+  // The report is plain text at the top of the form (Claude's page-text tool keeps the main content).
+  assert.equal(await page.evaluate(() => document.getElementById("candidat-rapport").parentElement.id), "step1");
+  assert.match(await page.evaluate(() => document.getElementById("step1").innerText), /CANDIDAT RAPPORT/);
+  // A small tab on the right edge, halfway down: the bottom of the window (cookie banners) stays free.
+  const box = await page.evaluate(() => {
+    const r = document.getElementById("candidat-bridge").shadowRoot.querySelector(".rail").getBoundingClientRect();
+    return { right: r.right, bottom: r.bottom, width: r.width, vw: innerWidth, vh: innerHeight };
+  });
+  assert.equal(Math.round(box.right), box.vw);
+  assert.ok(box.width <= 150 && box.bottom < box.vh - 100, JSON.stringify(box));
 
   // Refused: nothing moved.
   await page.getByRole("button", { name: "Étape suivante vérifiée" }).click();
-  await page.waitForFunction(() => /refusée/.test(document.getElementById("candidat-rapport").textContent));
+  await page.waitForFunction(() => /action 2 · Étape suivante vérifiée/.test(document.getElementById("candidat-rapport")?.textContent));
   assert.equal(await page.locator("#step1").count(), 1);
 
   // Claude answers the open question, then the guarded next step goes through.
   await page.fill("#why", "Test answer for a fictitious application.");
   await page.getByRole("button", { name: "Étape suivante vérifiée" }).click();
-  await page.waitForFunction(() => /étape 2/.test(document.getElementById("candidat-rapport").textContent), null, { timeout: 10000 });
+  await page.waitForFunction(() => /étape 2/.test(document.getElementById("candidat-bridge").shadowRoot.querySelector("pre").textContent), null, { timeout: 10000 });
   assert.equal(await page.evaluate(() => window.cvName), "Alex_Martin_CV_Acme.pdf");
-  assert.match(await report.textContent(), /clic sur « Next »/);
+  assert.match(await page.evaluate(() => document.getElementById("candidat-bridge").shadowRoot.querySelector("pre").textContent), /^ÉTAT : étape suivante ouverte \(clic sur « Next »\)/);
 
   // Final review page: a "Continue" button is there, but the step is refused and nothing is sent.
-  await page.getByRole("button", { name: "Remplir avec Candidat" }).click();
-  await page.waitForFunction(() => /Rempli \d+/.test(document.getElementById("candidat-rapport").textContent), null, { timeout: 30000 });
+  await page.getByRole("button", { name: "Remplir", exact: true }).click();
+  await page.waitForFunction(() => /action 4 · Remplir/.test(document.getElementById("candidat-rapport")?.textContent), null, { timeout: 30000 });
   await page.getByRole("button", { name: "Étape suivante vérifiée" }).click();
-  await page.waitForFunction(() => /page de relecture finale/.test(document.getElementById("candidat-rapport").textContent), null, { timeout: 10000 });
+  await page.waitForFunction(() => /page de relecture finale/.test(document.getElementById("candidat-rapport")?.textContent), null, { timeout: 10000 });
   text = await report.textContent();
-  assert.match(text, /étape 2/);
+  assert.match(text, /action 5 · Étape suivante vérifiée · .* · étape 2/);
+  assert.match(text, /^ÉTAT : PRÊT/);
   assert.equal(await page.evaluate(() => window.submitted), 0);
 
   // A click the page's own script makes on the panel does nothing.
   const before = await report.textContent();
-  await page.evaluate(() => [...document.querySelectorAll("#candidat-bridge button")].find((b) => b.textContent === "Remplir avec Candidat").click());
+  await page.evaluate(() => [...document.querySelectorAll("#candidat-bridge button")].find((b) => b.textContent === "Remplir").click());
   await page.waitForTimeout(500);
   assert.equal(await report.textContent(), before);
 });

@@ -70,7 +70,7 @@ all or Submit mode). You never click Submit.
 - Tab: <open a new tab of your own | continue in tab <id>: the user signed in there | continue in tab <id>: <what the user did>, answers: <...>>
 - Job folder: <folder>/Applications/<...>/ (CV, letter, written answers, application-record.md)
 - Profile: <folder>/profile.json
-Upload the CV and letter through the Candidat panel, click Remplir avec Candidat, finish what the report leaves, go
+Upload the CV and letter through the Candidat panel, click Remplir, finish what the report leaves, go
 through the steps with Étape suivante vérifiée, write application-record.md page by page, log the tracker row.
 Pass your tab's id on every browser action; never use another tab.
 Reply in at most 8 lines: Status (ready | needs the user | stopped), Tab: <id> <address>, For the user: <what, one line

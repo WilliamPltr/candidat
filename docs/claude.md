@@ -9,7 +9,7 @@ skill's Submit mode, Claude clicks Submit itself, and only after a final check.
 | Part | Where | Does |
 |---|---|---|
 | Candidat extension | Chrome (`npm run build:chrome`) or Firefox | fills what your profile answers, in a few seconds, and writes a plain-text report |
-| Candidat panel | bottom right of application sites | lets Claude in Chrome (or you) drive the extension from the page |
+| Candidat panel | a small tab on the right edge of application sites, halfway down | lets Claude in Chrome (or you) drive the extension from the page |
 | `skills/candidat-apply` | Claude Code, or a Claude app with skills | the method: posting, eligibility, CV, letter, filling, record, tracker, modes |
 | `skills/candidat-tracker` | same | keeps `tracker.xlsx` true after you hear back |
 
@@ -31,22 +31,27 @@ Then: "Postule à cette offre : <link>" (Review mode), "remplis tout" (Fill all)
 ## The panel
 
 ```
-CANDIDAT RAPPORT · étape 1 · 14:03
-Rempli 16 · À vérifier 1 · Reste 7 · CV : Firstname_Lastname_CV_Acme.pdf
-REMPLI
-- First name = Alex
-- ...
-À VÉRIFIER
-- What school are you currently attending? = Other (école absente de la liste)
-RESTE
-- [obligatoire] Please specify which office location is your top choice: (choix : London | New York | ...)
-- [obligatoire] In 300 words or less, please state why you are interested in this programme (texte)
+ÉTAT : 2 obligatoires restants · 1 champ à vérifier · étape suivante refusée
+CANDIDAT RAPPORT · action 3 · Remplir · 14:03 · étape 2 · CV : Firstname_Lastname_CV_Acme.pdf
+ALERTES
+- bannière cookies ouverte (« Accept all », « Decline all ») : refuser les cookies facultatifs avant de continuer
+RESTE (2)
+- [obligatoire] Why Acme? (texte)
+- [obligatoire] Office (choix : London | Paris)
+À VÉRIFIER (1)
+- School = Other (école absente de la liste)
 ÉTAPE SUIVANTE
-- refusée : 7 champs obligatoires vides (...) ; dernière étape : seul un bouton d'envoi est présent (« Submit application »)
+- refusée : 2 champs obligatoires vides (Why Acme?, Office) ; 1 champ « À vérifier » non confirmé (...)
+REMPLI (12)
+- Prénom = Alex
+- ...
 ```
 
-- **Remplir avec Candidat** fills the page (the frame holding the form, when it sits in a frame) and writes the report.
-- **CV / Lettre pour cette candidature**: the tailored files for this tab. Candidat attaches them instead of the files of
+- **Remplir** fills the page (the frame holding the form, when it sits in a frame) and writes the report. The report opens
+  beside the tab; its text is also at the top of the form, invisible on screen, for Claude's page-text tool. It starts
+  with the state (ÉTAT) and the numbered, timed action, then alerts (master CV attached, a file named for another
+  company, an open cookie banner), what is left, what to check, the next step, and what was filled.
+- **CV / Lettre de cette offre**: the tailored files for this tab. Candidat attaches them instead of the files of
   the options, including in upload boxes a browser tool can't reach. They stay in session storage, for this tab only.
 - **Champs vérifiés**: the fields under "À VÉRIFIER" were read and corrected.
 - **Étape suivante vérifiée** clicks the form's next button only when all of these hold:

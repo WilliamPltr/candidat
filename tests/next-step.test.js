@@ -48,13 +48,54 @@ test("never on a send button, a review page, two candidates or a page showing an
   assert.deepEqual(s.clicks(), []);
 });
 
-test("the report lists what was filled, what to check and what is left, with the choices", async () => {
+test("the report starts with the state, the numbered action, then what is left, to check, the next step and what was filled", async () => {
   const s = await setup(`<label for="f">First name</label><input id="f" value="Alex">
     <label for="o">Office *</label><select id="o" required><option value="">Select</option><option>London</option><option>Paris</option></select>
     <button type="button">Next</button>`);
-  const text = s.reportText({ run: s.run(), acknowledged: null, step: 2, cv: "Alex_Martin_CV_Acme.pdf" });
-  assert.match(text, /^CANDIDAT RAPPORT · étape 2 · \d\d:\d\d\nRempli 1 · À vérifier 0 · Reste 1 · CV : Alex_Martin_CV_Acme\.pdf/);
-  assert.match(text, /REMPLI\n- First name = Alex/);
-  assert.match(text, /RESTE\n- \[obligatoire\] Office \(choix : London \| Paris\)/);
+  const text = s.reportText({ run: s.run(), acknowledged: null, step: 2, cv: "Alex_Martin_CV_Acme.pdf", action: { n: 3, name: "Étape suivante vérifiée" } });
+  const lines = text.split("\n");
+  assert.equal(lines[0], "ÉTAT : 1 obligatoire restant · étape suivante refusée");
+  assert.match(lines[1], /^CANDIDAT RAPPORT · action 3 · Étape suivante vérifiée · \d\d:\d\d · étape 2 · CV : Alex_Martin_CV_Acme\.pdf$/);
+  assert.match(text, /RESTE \(1\)\n- \[obligatoire\] Office \(choix : London \| Paris\)/);
   assert.match(text, /ÉTAPE SUIVANTE\n- refusée : 1 champ obligatoire vide \(Office\)/);
+  assert.match(text, /REMPLI \(1\)\n- First name = Alex$/);
+  assert.ok(text.indexOf("RESTE") < text.indexOf("À VÉRIFIER") && text.indexOf("À VÉRIFIER") < text.indexOf("ÉTAPE SUIVANTE") && text.indexOf("ÉTAPE SUIVANTE") < text.indexOf("REMPLI"));
+});
+
+test("the state line: ready when only the send button is left, possible next step, fields to check", async () => {
+  let s = await setup(`<label for="a">Name</label><input id="a" value="x"><button type="button">Submit application</button>`);
+  assert.equal(s.reportText({ run: s.run(), acknowledged: null }).split("\n")[0], "ÉTAT : PRÊT, seul le bouton d'envoi reste (« Submit application »)");
+  s = await setup(`<label for="a">Name</label><input id="a" value="x"><label for="b">Website</label><input id="b"><button type="button">Next</button>`);
+  const run = s.run({ Website: "unknown" });
+  assert.equal(s.reportText({ run, acknowledged: null }).split("\n")[0], "ÉTAT : page complète · étape suivante possible (« Next ») · 1 facultatif sans réponse");
+  s = await setup(`<label for="a">School</label><input id="a" value="Other"><button type="button">Next</button>`);
+  assert.equal(s.reportText({ run: s.run({ School: "review" }), acknowledged: null }).split("\n")[0], "ÉTAT : 1 champ à vérifier · étape suivante refusée");
+  assert.equal(s.reportText({ run: null, acknowledged: null }).split("\n")[0], "ÉTAT : page pas encore remplie · cliquer « Remplir »");
+});
+
+test("alerts first: the master CV of the options, a CV or letter that does not name the company", async () => {
+  const s = await setup(`<label for="a">Name</label><input id="a" value="x"><button type="button">Next</button>`);
+  const company = { name: "Capula Investment Management", variants: ["capula investment management", "capula"] };
+  const alerts = (documents) => s.documentAlerts({ documents, company });
+  assert.match(alerts({ cv: null, storedCv: "William_CV_master.pdf" })[0], /^CV : « William_CV_master\.pdf » est le CV des options/);
+  assert.match(alerts({ cv: "CV.pdf", storedCv: "cv.pdf" })[0], /est le CV des options/);
+  assert.match(alerts({ cv: "Alex_Martin_CV_Graham.pdf", storedCv: "CV.pdf" })[0], /^CV : « Alex_Martin_CV_Graham\.pdf » ne contient pas le nom de l'entreprise \(« Capula Investment Management »\)/);
+  assert.deepEqual(alerts({ cv: "Alex_Martin_CV_Capula.pdf", storedCv: "CV.pdf" }), []);
+  assert.deepEqual(alerts({ cv: "AlexMartin-CapulaIM.pdf" }), []);
+  assert.match(alerts({ cv: "A_CV_Capula.pdf", coverLetter: "Letter_Graham.pdf" })[0], /^LETTRE : « Letter_Graham\.pdf » ne contient pas/);
+  // Company unknown: nothing to compare with.
+  assert.deepEqual(s.documentAlerts({ documents: { cv: "A_CV_Graham.pdf" }, company: null }), []);
+  // Generic words alone never match ("Capital" in "Graham Capital").
+  assert.equal(s.namesCompany("CV_Capital_markets.pdf", { name: "Graham Capital" }), false);
+  const text = s.reportText({ run: s.run(), acknowledged: null, documents: { cv: null, storedCv: "Master.pdf" }, company });
+  assert.match(text.split("\n").slice(2, 4).join("\n"), /^ALERTES\n- CV : « Master\.pdf » est le CV des options/);
+});
+
+test("an open cookie banner is reported, with its buttons", async () => {
+  const s = await setup(`<div id="cookie-banner" style="width:600px;height:100px">We use cookies <button>Accept all</button><button>Decline all</button></div>
+    <label for="a">Name</label><input id="a" value="x"><button type="button">Next</button>`);
+  assert.deepEqual(s.cookieBanner(document), ["Accept all", "Decline all"]);
+  assert.match(s.reportText({ run: s.run(), acknowledged: null }), /ALERTES\n- bannière cookies ouverte \(« Accept all », « Decline all »\) : refuser les cookies facultatifs/);
+  document.getElementById("cookie-banner").style.display = "none";
+  assert.equal(s.cookieBanner(document), null);
 });

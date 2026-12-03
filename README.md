@@ -48,9 +48,9 @@ Open an application form, click the extension icon, then **Remplir**. Fields go 
 Version 1 adds two things, so that Claude can do the parts a rule-based filler can't: tailor the CV to each posting,
 write the open answers and the cover letter, and finish the form.
 
-- **The Candidat panel.** In the options, **Pilotage par Claude > Activer** shows a small panel at the bottom right of
+- **The Candidat panel.** In the options, **Pilotage par Claude > Activer** shows a small tab on the right edge of
   application sites (Workday, Greenhouse, Lever, Ashby, Workable, SmartRecruiters, iCIMS, Oracle, Taleo, SuccessFactors
-  and others, plus any site you add). It has **Remplir avec Candidat**, two file boxes for this application's CV and
+  and others, plus any site you add). It has **Remplir**, two file boxes for this application's CV and
   letter, **Champs vérifiés**, **Étape suivante vérifiée**, and the report as plain text in the page. Claude in Chrome
   reads and clicks it like a person would; so can you.
 - **Skills** in `skills/`: `candidat-apply` (read the posting, check the visa, tailor a LaTeX CV to it on one page with

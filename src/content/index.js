@@ -417,21 +417,25 @@ export function capturePage() {
 // The fill whose fields to check were confirmed ("Champs vérifiés"), by its time stamp.
 let acknowledged = null;
 
-export function bridgeReport({ step = 1, cv = null, note = null } = {}) {
-  return reportText({ run: lastRun, acknowledged, step, cv, note });
+// `context` from the background: { step, cv, note, action: { n, name }, documents: file names }.
+const pageCompany = () => detectCompany(document, location.href);
+
+export function bridgeReport({ note = null, ...context } = {}) {
+  return reportText({ run: lastRun, acknowledged, note, company: pageCompany(), ...context });
 }
 
-export function bridgeAck({ step = 1, cv = null } = {}) {
+export function bridgeAck(context = {}) {
   acknowledged = lastRun?.at ?? null;
-  return reportText({ run: lastRun, acknowledged, step, cv, note: lastRun ? "Champs à vérifier confirmés." : null });
+  return reportText({ run: lastRun, acknowledged, note: lastRun ? "Champs à vérifier confirmés." : null, company: pageCompany(), ...context });
 }
 
-export function bridgeNext({ step = 1, cv = null } = {}) {
+export function bridgeNext({ step = 1, ...context } = {}) {
   const result = guardedNext({ run: lastRun, acknowledged });
-  if (!result.moved) return { moved: false, text: reportText({ run: lastRun, acknowledged, step, cv }) };
+  if (!result.moved) return { moved: false, text: reportText({ run: lastRun, acknowledged, step, company: pageCompany(), ...context }) };
   // The page changes: what was filled belongs to the previous step.
   lastRun = null;
   acknowledged = null;
   const time = new Date().toTimeString().slice(0, 5);
-  return { moved: true, text: `CANDIDAT RAPPORT · étape ${step + 1} · ${time}\nÉtape suivante : clic sur « ${result.label} ». Attendre la nouvelle page, puis « Remplir avec Candidat ».` };
+  const action = context.action ? `action ${context.action.n} · ${context.action.name} · ` : "";
+  return { moved: true, text: `ÉTAT : étape suivante ouverte (clic sur « ${result.label} ») · attendre la nouvelle page, puis cliquer « Remplir »\nCANDIDAT RAPPORT · ${action}${time} · étape ${step + 1}` };
 }
